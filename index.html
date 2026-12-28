@@ -1,0 +1,1834 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ことば鍛冶</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='8' fill='%23c8311f'/%3E%3Ctext x='32' y='48' font-size='44' font-weight='900' text-anchor='middle' fill='%23fffdf6'%3E鍛%3C/text%3E%3C/svg%3E">
+<meta name="claude:search" content="A 3D browser action game in Japanese. The player writes any tool in their own words; Claude, or a smith that runs on the page itself, forges it into a weapon with its own shape and moves, and trial fights balance it. After each defeat the boss practises thousands of fights on the device against a copy of the player and comes back with the same strength but a better brain. Three rounds, then endless ones. It has a 90-second demo that plays by itself and an optional view of the boss's brain.">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Shippori+Mincho+B1:wght@800&family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap">
+<style>
+:root {
+  color-scheme: light;
+  --night: #0b0918;
+  --gold: #e0a94a;
+  --red: #e23a22;
+  --deep: #b3230f;
+  --ink: #17130f;
+  --paper: #fffdf7;
+  --line: #f3b3a5;
+  --blue: #1f5fd6;
+  --type: 'Shippori Mincho B1', 'Hiragino Mincho ProN', 'Yu Mincho', serif;
+  --t: env(safe-area-inset-top, 0px);
+  --b: env(safe-area-inset-bottom, 0px);
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--night);
+  color: var(--ink);
+  font:
+    500 16px/1.6 'Zen Kaku Gothic New',
+    'Hiragino Sans',
+    sans-serif;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+#view {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+button,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  touch-action: manipulation;
+  padding: 0;
+}
+:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 3px;
+}
+[hidden] {
+  display: none !important;
+}
+.sheet,
+.roll,
+#cards {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ink) transparent;
+}
+.side {
+  position: fixed;
+  inset: 0 auto 0 0;
+  padding-right: 6px !important;
+  width: min(520px, 46vw);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  padding: calc(20px + var(--t)) 0 calc(20px + var(--b)) clamp(16px, 4vw, 64px);
+}
+h1,
+h2 {
+  font: 800 40px/1.15 var(--type);
+  margin: 0;
+  text-wrap: balance;
+  word-break: auto-phrase;
+}
+h1 {
+  font-size: clamp(60px, 8.2vw, 118px);
+  line-height: 1;
+  color: var(--paper);
+  white-space: nowrap;
+  letter-spacing: -0.02em;
+  text-shadow:
+    0 0 34px rgba(255, 122, 40, 0.75),
+    0 2px 10px rgba(11, 9, 24, 0.8);
+}
+.lead {
+  margin: 8px 0 0;
+  color: var(--paper);
+  font-weight: 700;
+  font-size: 17px;
+  text-shadow:
+    0 0 12px var(--night),
+    0 1px 4px var(--night);
+}
+.sheet {
+  background: var(--paper);
+  box-shadow:
+    0 0 0 2px var(--ink),
+    0 0 0 4px var(--gold),
+    0 18px 50px rgba(4, 2, 14, 0.6);
+  padding: 20px 22px;
+  max-height: 100%;
+  overflow-y: auto;
+}
+.sheet p {
+  margin: 0 0 12px;
+}
+label {
+  display: block;
+  font-weight: 900;
+}
+.ask {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+.ask .text {
+  padding: 0;
+}
+#form .links {
+  justify-content: space-between;
+}
+#form .links .text {
+  padding: 0;
+}
+textarea {
+  display: block;
+  width: 100%;
+  height: 120px;
+  resize: none;
+  border: 2px solid var(--red);
+  border-radius: 0;
+  padding: 0 10px;
+  font: 800 24px/40px var(--type);
+  background: repeating-linear-gradient(var(--paper) 0 38px, var(--line) 38px 40px) local;
+}
+textarea::placeholder {
+  color: #7d6a62;
+  opacity: 1;
+}
+.ideas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 16px;
+}
+.ideas button {
+  min-height: 44px;
+  padding: 4px 14px;
+  border: 2px solid var(--ink);
+  background: var(--paper);
+  font-weight: 700;
+  font-size: 15px;
+  line-height: 1.35;
+  text-align: left;
+}
+.ideas button:hover {
+  background: #ffe9e2;
+}
+.go {
+  display: block;
+  width: 100%;
+  min-height: 58px;
+  background: var(--ink);
+  color: var(--paper);
+  font: 800 23px/1.2 var(--type);
+  padding: 8px 14px;
+}
+.go:hover {
+  background: var(--blue);
+}
+.go:disabled {
+  background: #6e625b;
+  cursor: progress;
+}
+.text {
+  min-height: 44px;
+  font-weight: 900;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-thickness: 2px;
+  padding-right: 18px;
+}
+.err {
+  color: var(--deep);
+  font-weight: 900;
+}
+.corner {
+  display: flex;
+  flex-direction: row-reverse;
+  gap: 8px;
+  position: fixed;
+  top: calc(12px + var(--t));
+  right: 12px;
+  z-index: 3;
+}
+.icon {
+  width: 44px;
+  height: 44px;
+  background: var(--paper);
+  display: grid;
+  place-items: center;
+}
+.icon svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* forged tool */
+#tool h2 {
+  font-size: clamp(28px, 3.4vw, 42px);
+}
+.who {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+  margin: 0 0 4px !important;
+}
+#form .who {
+  margin: 8px 0 0 !important;
+}
+.say {
+  font: 800 18px/1.5 var(--type);
+}
+.acts {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  border-top: 2px solid var(--ink);
+}
+.acts li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 12px;
+  padding: 9px 0;
+  border-bottom: 2px solid var(--ink);
+}
+.acts b {
+  font: 800 22px/1.3 var(--type);
+}
+.acts span {
+  text-align: right;
+  font-weight: 700;
+  font-size: 15px;
+}
+.acts small {
+  grid-column: 1/3;
+  font-size: 15px;
+}
+.keep {
+  font-size: 15px;
+}
+
+/* forged tool: what each word became, the moves, the special and the habit */
+#tool .sheet,
+#book .sheet {
+  display: flex;
+  flex-direction: column;
+  padding-bottom: 14px;
+}
+#tool .roll,
+#book .roll {
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  margin-bottom: 10px;
+  flex: 0 1 auto;
+}
+.from {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.from li {
+  display: grid;
+  grid-template-columns: minmax(0, 6.6em) minmax(0, 1fr);
+  gap: 12px;
+  align-items: baseline;
+  font-size: 15px;
+  line-height: 1.45;
+}
+.from b {
+  font: 800 17px/1.45 var(--type);
+  color: var(--deep);
+}
+.from span {
+  font-weight: 700;
+  border-left: 3px solid var(--line);
+  padding-left: 12px;
+}
+.acts li.best {
+  background: var(--ink);
+  color: var(--paper);
+  padding: 9px 10px;
+}
+.acts li.best span {
+  color: var(--line);
+}
+.acts em {
+  font:
+    700 13px/1.5 'Zen Kaku Gothic New',
+    sans-serif;
+  background: var(--red);
+  color: #fff;
+  padding: 0 7px;
+  margin-left: 8px;
+  vertical-align: 3px;
+  white-space: nowrap;
+}
+.chip {
+  display: inline-block;
+  font: 800 14px/22px var(--type);
+  width: 24px;
+  height: 24px;
+  border: 1px solid currentColor;
+  text-align: center;
+  margin-left: 4px;
+  font-style: normal;
+}
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 6px;
+}
+.two {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0 10px;
+}
+.two .go {
+  min-height: 52px;
+  font-size: 19px;
+}
+.go.soft {
+  background: var(--paper);
+  color: var(--ink);
+  border: 3px solid var(--ink);
+}
+.go.soft:hover {
+  background: #ffe9e2;
+}
+/* the player's own tools */
+.shelf {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.shelf button {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  gap: 0 12px;
+  align-items: center;
+  width: 100%;
+  text-align: left;
+  padding: 9px 8px;
+  border-top: 2px solid var(--ink);
+}
+.shelf i {
+  width: 18px;
+  height: 36px;
+}
+.shelf b {
+  display: block;
+  font: 800 19px/1.35 var(--type);
+}
+.shelf small {
+  display: block;
+  font-size: 14px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.shelf span {
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.shelf button:hover {
+  background: #ffe9e2;
+}
+.shelf button[aria-pressed='true'] {
+  background: var(--line);
+}
+/* the picture book of moves */
+#zukan {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: calc(12px + var(--t)) 12px calc(12px + var(--b));
+}
+#zukan .sheet {
+  width: min(1040px, 100%);
+  max-height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+#zukan h2 {
+  font-size: clamp(26px, 4vw, 38px);
+}
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 10px 0;
+}
+.tabs button {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 2px solid var(--ink);
+  font-weight: 900;
+}
+.tabs button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+#cards {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 0 18px;
+}
+#cards li {
+  border-top: 2px solid var(--ink);
+  padding: 8px 0 12px;
+  font-size: 15px;
+  line-height: 1.45;
+}
+#cards b {
+  display: block;
+  font: 800 20px/1.35 var(--type);
+}
+#cards small {
+  display: block;
+  font-size: 14px;
+  color: var(--deep);
+  font-weight: 700;
+}
+#cards li.no b {
+  color: #7d6a62;
+}
+
+/* fight */
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  color: var(--paper);
+}
+#hud button {
+  pointer-events: auto;
+}
+.foe {
+  position: absolute;
+  top: calc(14px + var(--t));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100vw - 150px));
+}
+.foe .top {
+  display: flex;
+  justify-content: space-between;
+  font: 800 19px/1.5 var(--type);
+  -webkit-text-stroke: 5px var(--night);
+  paint-order: stroke fill;
+}
+.bar {
+  height: 18px;
+  border: 2px solid var(--gold);
+  border-radius: 3px;
+  box-shadow: 0 0 0 2px var(--night);
+  background: rgba(11, 9, 24, 0.8);
+  overflow: hidden;
+  position: relative;
+}
+.bar i {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#ff8a3a, #e8321a);
+  transform-origin: 0 0;
+}
+.bar u {
+  position: absolute;
+  inset: 0;
+  background: var(--paper);
+  transform-origin: 0 0;
+  transition: transform 0.5s 0.15s;
+}
+.me {
+  position: absolute;
+  left: calc(18px + env(safe-area-inset-left, 0px));
+  bottom: calc(20px + var(--b));
+  width: min(280px, 42vw);
+}
+.me span {
+  font-weight: 900;
+  font-size: 15px;
+  text-shadow:
+    0 0 3px var(--ink),
+    0 1px 3px var(--ink),
+    0 0 1px var(--ink),
+    1px 1px 0 var(--ink),
+    -1px -1px 0 var(--ink),
+    1px -1px 0 var(--ink),
+    -1px 1px 0 var(--ink);
+}
+.me span {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.me .bar {
+  border-color: var(--paper);
+}
+.me .bar i {
+  background: linear-gradient(#6fb0ff, #1f5fd6);
+}
+.keys {
+  position: absolute;
+  right: 16px;
+  bottom: calc(16px + var(--b));
+  display: flex;
+  gap: 10px;
+  align-items: flex-end;
+}
+.key {
+  position: relative;
+  width: 98px;
+  height: 98px;
+  border-radius: 50%;
+  border: 3px solid var(--paper);
+  box-shadow: 0 0 0 3px var(--night);
+  background: rgba(20, 17, 42, 0.86);
+  color: var(--paper);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+}
+.key b {
+  font: 800 20px/1.2 var(--type);
+  position: relative;
+  white-space: nowrap;
+}
+.key small {
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1.25;
+  position: relative;
+  text-align: center;
+}
+.key small span {
+  display: block;
+}
+.key i {
+  position: absolute;
+  inset: 0;
+  background: rgba(11, 9, 24, 0.9);
+  transform-origin: 0 100%;
+  transform: scaleY(0);
+}
+.key.on {
+  border-color: #6fb0ff;
+  transform: scale(0.94);
+}
+.key.roll {
+  width: 84px;
+  height: 84px;
+  background: rgba(31, 95, 214, 0.9);
+}
+.key.best {
+  width: 88px;
+  height: 88px;
+  border-color: var(--gold);
+}
+.key.best i {
+  background: #c2620f;
+}
+.key.best.full {
+  color: var(--ink);
+  animation: full 0.7s infinite alternate;
+}
+.key.best.full i {
+  background: none;
+}
+@keyframes full {
+  from {
+    background: #ffb81a;
+  }
+  to {
+    background: #fff6d8;
+  }
+}
+.key.hot {
+  background: #ffcf5a;
+  color: var(--ink);
+}
+.states {
+  position: absolute;
+  left: 0;
+  top: 100%;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  display: flex !important;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: flex-start !important;
+}
+.states li {
+  font: 800 17px/28px var(--type);
+  width: 30px;
+  height: 30px;
+  text-align: center;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--ink);
+  -webkit-text-stroke: 0;
+}
+#tip {
+  position: absolute;
+  right: 0;
+  top: 100%;
+  margin: 6px 0 0;
+  font-weight: 900;
+  font-size: 16px;
+  background: var(--ink);
+  padding: 3px 12px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+#tip.on {
+  opacity: 1;
+}
+#mind {
+  position: absolute;
+  left: calc(16px + env(safe-area-inset-left, 0px));
+  top: calc(16px + var(--t));
+  width: 300px;
+  padding: 12px 14px;
+  border: 2px solid var(--gold);
+  background: rgba(11, 9, 24, 0.84);
+  color: var(--paper);
+  box-shadow: 0 0 0 2px var(--night);
+}
+#mind h3 {
+  margin: 0 0 6px;
+  font: 800 18px/1.3 var(--type);
+}
+#mindMap {
+  display: block;
+  width: 100%;
+  height: 330px;
+}
+#mindWhy {
+  margin: 8px 0 0;
+  min-height: 3.1em;
+  font-size: 14px;
+  line-height: 1.55;
+  font-weight: 700;
+}
+#mindWhy b {
+  color: var(--gold);
+  font: 800 17px/1.3 var(--type);
+}
+#mindKey {
+  margin: 4px 0 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+#mindKey::before {
+  content: '';
+  display: inline-block;
+  width: 3px;
+  height: 12px;
+  margin-right: 6px;
+  background: var(--paper);
+  vertical-align: -1px;
+}
+#peek {
+  position: absolute;
+  right: 12px;
+  top: calc(118px + var(--t));
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  border: 2px solid var(--paper);
+  background: rgba(20, 17, 42, 0.86);
+  color: var(--paper);
+  font-weight: 900;
+  font-size: 14px;
+  white-space: nowrap;
+}
+#peek[aria-pressed='true'] {
+  background: var(--gold);
+  border-color: var(--ink);
+  color: var(--ink);
+}
+@media (min-width: 1000px) and (min-height: 600px) {
+  body.mind .foe {
+    width: min(560px, calc(100vw - 670px));
+  }
+}
+@media (max-width: 999px), (max-height: 599px) {
+  #mind {
+    left: calc(8px + env(safe-area-inset-left, 0px));
+    top: calc(106px + var(--t));
+    width: 136px;
+    padding: 8px 8px 6px;
+    border-width: 1px;
+    background: rgba(11, 9, 24, 0.72);
+  }
+  #mind h3,
+  #mindKey {
+    display: none;
+  }
+  #mindMap {
+    height: 200px;
+  }
+  #mindWhy {
+    font-size: 12px;
+    line-height: 1.45;
+    margin-top: 4px;
+    min-height: 5.8em;
+  }
+  #mindWhy b {
+    font-size: 14px;
+  }
+}
+@media (max-aspect-ratio: 1/1) {
+  #mind {
+    top: calc(146px + var(--t));
+  }
+}
+@media (max-height: 480px) {
+  #mind {
+    top: calc(96px + var(--t));
+  }
+  #mindMap {
+    height: 176px;
+  }
+  #mindWhy {
+    display: none;
+  }
+}
+#pops {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+#pops b {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font: 800 24px/1 var(--type);
+  color: var(--paper);
+  -webkit-text-stroke: 5px var(--ink);
+  paint-order: stroke fill;
+  white-space: nowrap;
+  will-change: transform, opacity;
+  opacity: 0;
+}
+#pops .big {
+  font-size: 34px;
+  color: #ffd23e;
+}
+#pops .word {
+  font-size: clamp(44px, 7vw, 76px);
+  -webkit-text-stroke-width: 9px;
+}
+#pops .good {
+  color: #a9e8c0;
+  font-size: 22px;
+}
+#pops .note {
+  font-size: 26px;
+}
+#auto {
+  position: absolute;
+  right: 12px;
+  top: calc(66px + var(--t));
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 22px;
+  border: 2px solid var(--paper);
+  background: rgba(20, 17, 42, 0.86);
+  color: var(--paper);
+  font-weight: 900;
+  font-size: 14px;
+  white-space: nowrap;
+}
+#auto[aria-pressed='true'] {
+  background: var(--gold);
+  border-color: var(--ink);
+  color: var(--ink);
+}
+.foe,
+.me,
+.keys,
+#auto,
+#peek,
+#mind {
+  transition: opacity 0.25s;
+}
+body.intro :is(.foe, .me, .keys, #auto, #peek, #mind) {
+  opacity: 0;
+}
+#stick {
+  position: absolute;
+  width: 120px;
+  height: 120px;
+  border-radius: 50%;
+  border: 3px solid var(--paper);
+  background: rgba(20, 17, 42, 0.35);
+  margin: -60px 0 0 -60px;
+}
+#stick i {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 52px;
+  height: 52px;
+  margin: -26px;
+  border-radius: 50%;
+  background: var(--paper);
+}
+#cue {
+  position: absolute;
+  top: 28vh;
+  left: 0;
+  right: 0;
+  text-align: center;
+  font: 800 clamp(52px, 10vw, 124px)/1.1 var(--type);
+  color: var(--paper);
+  -webkit-text-stroke: 12px var(--ink);
+  paint-order: stroke fill;
+  opacity: 0;
+}
+#cue small {
+  display: block;
+  margin-top: 0.4em;
+  font:
+    900 clamp(16px, 2.2vw, 22px)/1.6 'Zen Kaku Gothic New',
+    sans-serif;
+  -webkit-text-stroke: 4px var(--ink);
+}
+#cue {
+  font-size: min(clamp(52px, 10vw, 124px), 19vh) !important;
+}
+#cue.low {
+  top: auto;
+  bottom: calc(5vh + var(--b));
+}
+#cue.on {
+  animation: cue 1.5s both;
+}
+#cue.low.on {
+  animation-duration: 2.8s;
+}
+#cue.low small {
+  font:
+    800 clamp(19px, 2.7vw, 34px)/1.5 var(--type);
+  -webkit-text-stroke: 6px var(--ink);
+  padding: 0 16px;
+  text-wrap: balance;
+}
+@keyframes cue {
+  0% {
+    opacity: 0;
+    transform: scale(1.35);
+  }
+  14% {
+    opacity: 1;
+    transform: none;
+  }
+  76% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.start2 {
+  display: flex;
+  gap: 10px;
+}
+.start2 .go {
+  flex: 1.7 1 0;
+  margin: 0;
+}
+.start2 .soft {
+  flex: 1 1 0;
+  line-height: 1.2;
+}
+.start2 .soft small {
+  display: block;
+  font:
+    700 12px/1.2 'Zen Kaku Gothic New',
+    sans-serif;
+}
+#lost .go + .go {
+  margin-top: 8px;
+}
+
+/* captions of the lesson and the demo */
+#say {
+  position: fixed;
+  z-index: 4;
+  left: 50%;
+  bottom: calc(22px + var(--b));
+  transform: translateX(-50%);
+  width: min(860px, calc(100vw - 24px));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 4px 18px;
+  align-items: center;
+  padding: 12px 18px;
+  background: var(--ink);
+  color: var(--paper);
+  border: 2px solid var(--gold);
+  box-shadow:
+    0 0 0 2px var(--night),
+    0 14px 40px rgba(4, 2, 14, 0.6);
+}
+#say p {
+  margin: 0;
+}
+#say b {
+  display: block;
+  font: 800 clamp(19px, 2.3vw, 27px)/1.4 var(--type);
+  word-break: auto-phrase;
+  text-wrap: balance;
+}
+#say small {
+  display: block;
+  font-size: 15px;
+  line-height: 1.5;
+  word-break: auto-phrase;
+}
+#say.new p {
+  animation: say 0.35s both;
+}
+@keyframes say {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+#sayDots {
+  display: grid;
+  gap: 5px;
+}
+#sayDots i {
+  width: 9px;
+  height: 9px;
+  border: 2px solid var(--gold);
+  transform: rotate(45deg);
+}
+#sayDots i.on {
+  background: var(--gold);
+}
+#saySkip {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 2px solid var(--paper);
+  font-weight: 900;
+  font-size: 14px;
+  white-space: nowrap;
+}
+body.demo
+  :is(.keys, #auto, #peek, .corner, .links, .start2, .ideas, #draw, #whoReads, #after :is(.go, .text), #tool .go, #tool .text) {
+  display: none !important;
+}
+body.demo :is(#start, #tool, #train) {
+  padding-bottom: calc(156px + var(--b));
+}
+body.demo .me {
+  bottom: calc(130px + var(--b));
+}
+body.lesson #say {
+  bottom: auto;
+  top: calc(112px + var(--t));
+  width: min(620px, calc(100vw - 24px));
+}
+body.lesson :is(#mind, #peek, #tip) {
+  display: none;
+}
+@media (max-aspect-ratio: 1/1) {
+  #say {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 10px 12px;
+  }
+  #sayDots {
+    grid-column: 1/-1;
+    grid-auto-flow: column;
+    justify-content: start;
+  }
+  body.demo :is(#start, #tool, #train) {
+    padding-bottom: calc(150px + var(--b));
+  }
+  body.demo .me {
+    bottom: calc(160px + var(--b));
+  }
+  body.lesson #say {
+    top: calc(128px + var(--t));
+  }
+  #say small {
+    font-size: 14px;
+  }
+}
+@media (max-height: 480px) {
+  #say {
+    bottom: 8px;
+    padding: 6px 12px;
+  }
+  body.demo :is(#start, #tool, #train) {
+    padding-bottom: 76px;
+  }
+  body.demo .me {
+    bottom: 88px;
+  }
+  body.lesson #say {
+    top: 70px;
+    width: min(460px, calc(100vw - 260px));
+  }
+}
+
+/* pause and settings */
+#menu {
+  position: fixed;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: calc(12px + var(--t)) 12px calc(12px + var(--b));
+  background: rgba(11, 9, 24, 0.6);
+}
+#menu .sheet {
+  width: min(520px, 100%);
+  max-height: 100%;
+}
+#menu h2 {
+  font-size: 32px;
+  margin-bottom: 10px;
+}
+#menu .row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  min-height: 48px;
+  font-weight: 700;
+}
+#mnLevelNote {
+  margin: 2px 0 6px 88px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.pick {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 1fr;
+}
+.pick button {
+  min-height: 44px;
+  border: 2px solid var(--ink);
+  font-weight: 900;
+}
+.pick button + button {
+  border-left: 0;
+}
+.pick button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--paper);
+}
+input[type='range'] {
+  width: 100%;
+  height: 44px;
+  margin: 0;
+  accent-color: var(--deep);
+  background: none;
+  touch-action: pan-x;
+}
+.switches {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 18px;
+  margin: 8px 0 10px;
+}
+.switches button {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 46px;
+  align-items: center;
+  border-top: 2px solid var(--ink);
+  font-weight: 700;
+  text-align: left;
+}
+.switches b {
+  font: 800 18px/1 var(--type);
+  color: #7d6a62;
+}
+.switches [aria-pressed='true'] b {
+  color: var(--deep);
+}
+#menu .links {
+  margin: 4px 0 14px;
+}
+#mnHow {
+  margin-bottom: 14px;
+}
+#mnHow h3 {
+  margin: 16px 0 4px;
+  font: 800 21px/1.4 var(--type);
+}
+#mnHow ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+#mnKeys li {
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr);
+  gap: 10px;
+  padding: 5px 0;
+  font-size: 15px;
+  line-height: 1.5;
+}
+#mnKeys b {
+  font: 800 18px/1.4 var(--type);
+}
+#mnAttacks li {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) minmax(0, 1.15fr);
+  gap: 10px;
+  align-items: center;
+  padding: 5px 0;
+  border-top: 2px solid var(--ink);
+  font-size: 14px;
+  line-height: 1.4;
+}
+#mnAttacks i {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: #d8120c;
+  color: #fff;
+  display: grid;
+  place-items: center;
+  font: 800 20px/1 var(--type);
+}
+#mnAttacks b {
+  font-size: 15px;
+}
+@media (pointer: coarse) {
+  body[data-mode='fight'] #mute {
+    display: none;
+  }
+  body.lefty .keys {
+    right: auto;
+    left: 0;
+    transform-origin: 0 100%;
+  }
+  body.lefty #kA {
+    right: auto;
+    left: 12px;
+  }
+  body.lefty #kD {
+    right: auto;
+    left: 126px;
+  }
+  body.lefty #kB {
+    right: auto;
+    left: 104px;
+  }
+  body.lefty #kC {
+    right: auto;
+    left: 10px;
+  }
+  body.lefty .me {
+    left: auto;
+    right: 14px;
+  }
+}
+
+/* the boss practises */
+#train {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: calc(16px + var(--t)) 16px calc(16px + var(--b));
+  overflow-y: auto;
+}
+#train .sheet {
+  width: min(860px, 100%);
+  max-height: none;
+}
+#end h2 {
+  font-size: clamp(28px, 8.2vw, 40px);
+}
+#train h2 {
+  font-size: clamp(26px, 4vw, 40px);
+  margin-bottom: 6px;
+}
+#lead {
+  white-space: pre-line;
+  word-break: auto-phrase;
+  text-wrap: balance;
+}
+.from b,
+#ideas button,
+#whoReads {
+  word-break: auto-phrase;
+}
+#ideas button,
+#whoReads {
+  text-wrap: balance;
+}
+@media (max-width: 640px) and (max-height: 900px) {
+  #ideas button:nth-child(n + 3) {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  body[data-mode='train'] .corner {
+    display: none;
+  }
+  #train {
+    padding-top: calc(8px + var(--t));
+  }
+  #train .sheet:has(#after:not([hidden])) #films canvas:nth-child(n + 4) {
+    display: none;
+  }
+}
+.films {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin: 14px 0;
+}
+.films canvas {
+  width: 100%;
+  aspect-ratio: 1;
+  display: block;
+}
+.pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.rate {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font: 800 clamp(40px, 7vw, 68px)/1 var(--type);
+  margin: 4px 0 6px;
+}
+.rate small {
+  white-space: nowrap;
+  font:
+    700 15px/1.4 'Zen Kaku Gothic New',
+    sans-serif;
+}
+.rate em {
+  font-style: normal;
+  color: var(--deep);
+}
+.rate i {
+  font: 700 0.4em/1 var(--type);
+  margin-right: 0.12em;
+}
+#habits {
+  display: grid;
+  grid-template-columns: 132px minmax(0, 1fr);
+  gap: 6px 16px;
+  align-items: start;
+}
+#habits h3 {
+  grid-column: 1/-1;
+  margin: 0;
+  font-size: 16px;
+  font-weight: 500;
+}
+#heat {
+  width: 132px;
+  height: 132px;
+  border-radius: 50%;
+}
+#ways {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+#ways li {
+  padding: 6px 0;
+  border-top: 2px solid var(--ink);
+  font-size: 14px;
+  line-height: 1.4;
+}
+#ways b {
+  display: block;
+  font: 800 20px/1.3 var(--type);
+  color: var(--deep);
+}
+.how {
+  font-size: 13px;
+  line-height: 1.6;
+  margin: 6px 0 0;
+}
+#curve {
+  display: block;
+  width: 100%;
+  height: 120px;
+  overflow: visible;
+}
+.found {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+.found li {
+  padding: 9px 0;
+  border-top: 2px solid var(--ink);
+  font-weight: 700;
+  line-height: 1.45;
+}
+.weak {
+  background: var(--blue);
+  color: #fff;
+  padding: 10px 14px;
+  font-weight: 700;
+  margin-bottom: 14px !important;
+}
+#end .acts {
+  margin-top: 10px;
+}
+#end .learned {
+  border-bottom-width: 2px;
+  padding: 5px 0 6px 14px;
+  box-shadow: inset 5px 0 0 var(--red);
+}
+#end .learned small {
+  font-weight: 700;
+  color: #8f1c10;
+  font-size: 14px;
+}
+#end #deeper {
+  position: sticky;
+  bottom: 0;
+  box-shadow: 0 0 0 8px var(--paper);
+}
+#end .learned b {
+  grid-column: 1 / -1;
+  font: 700 17px/1.5 var(--type);
+  color: #8f1c10;
+}
+#end .text + .text {
+  margin-left: 18px;
+}
+#help {
+  margin-top: 10px;
+  font-size: 19px;
+}
+
+@media (max-aspect-ratio: 1/1) {
+  .side {
+    inset: auto 0 0 0;
+    width: auto;
+    max-height: 70%;
+    padding: 0 12px calc(12px + var(--b));
+    justify-content: flex-end;
+    gap: 10px;
+  }
+  #start {
+    max-height: none;
+    inset: 0;
+    justify-content: space-between;
+    padding-top: calc(18px + var(--t));
+  }
+  h1 {
+    font-size: clamp(52px, 17.6vw, 130px);
+    text-align: center;
+  }
+  .lead {
+    text-align: center;
+    font-size: 15px;
+    text-wrap: balance;
+  }
+  #start .head {
+    display: grid;
+    gap: 8px;
+    padding-right: 0;
+    padding-top: 36px;
+  }
+  .sheet {
+    padding: 14px 16px;
+  }
+  textarea {
+    height: 84px;
+    font-size: 21px;
+  }
+  .ideas {
+    gap: 6px;
+    margin: 8px 0 12px;
+  }
+  .ideas button {
+    font-size: 14px;
+    padding: 4px 10px;
+  }
+  .films {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .foe {
+    left: 14px;
+    transform: none;
+    width: calc(100vw - 84px);
+  }
+  .key span {
+    display: none;
+  }
+  #tip {
+    font-size: 15px;
+    left: 0;
+    right: auto;
+    margin-top: 48px;
+  }
+}
+@media (max-height: 820px) and (min-aspect-ratio: 1/1) {
+  #ideas button:nth-child(n + 3) {
+    display: none;
+  }
+}
+@media (max-width: 900px) and (min-aspect-ratio: 1/1) {
+  #tip {
+    right: 72px;
+  }
+}
+@media (pointer: coarse) and (max-height: 480px) {
+  h1 {
+    font-size: 44px !important;
+  }
+  #start {
+    gap: 8px;
+    padding-top: 6px !important;
+    padding-bottom: 8px !important;
+  }
+  #lead {
+    display: none;
+  }
+  #form {
+    padding: 4px 14px 0 !important;
+  }
+  #form textarea {
+    height: 44px;
+  }
+  #ideas {
+    flex-wrap: nowrap;
+    margin: 8px 0 !important;
+  }
+  #ideas button {
+    flex: 1 1 50%;
+    font-size: 12px;
+    line-height: 1.25;
+  }
+  .keys {
+    transform: scale(0.9);
+    transform-origin: 100% 100%;
+  }
+  #cards {
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  }
+}
+@media (max-height: 620px) and (min-aspect-ratio: 1/1) {
+  #start .links {
+    margin-top: 2px;
+  }
+  h1 {
+    font-size: 54px;
+  }
+  .side {
+    gap: 8px;
+    padding-top: 10px;
+    padding-bottom: 10px;
+    width: min(560px, 56vw);
+  }
+  .sheet {
+    padding: 12px 16px;
+  }
+  .lead {
+    font-size: 14px;
+  }
+  textarea {
+    height: 80px;
+    font-size: 20px;
+  }
+  .ideas {
+    margin: 8px 0;
+  }
+  .ideas button {
+    font-size: 13px;
+    padding: 2px 8px;
+  }
+  .go {
+    min-height: 46px;
+  }
+}
+@media (pointer: coarse) {
+  .pc {
+    display: none;
+  }
+  .keys {
+    display: block;
+    right: 0;
+    bottom: 0;
+    width: 236px;
+    height: 236px;
+  }
+  .key {
+    position: absolute !important;
+  }
+  .key b {
+    font-size: 18px;
+  }
+  #kA {
+    width: 104px;
+    height: 104px;
+    right: 12px;
+    margin-right: env(safe-area-inset-right, 0px);
+    bottom: calc(16px + var(--b));
+  }
+  #kD {
+    width: 86px;
+    height: 86px;
+    right: 126px;
+    bottom: calc(10px + var(--b));
+  }
+  #kB {
+    width: 78px;
+    height: 78px;
+    right: 104px;
+    bottom: calc(108px + var(--b));
+  }
+  #kC {
+    width: 86px;
+    height: 86px;
+    right: 10px;
+    bottom: calc(132px + var(--b));
+  }
+  .me {
+    width: min(210px, 40vw);
+    bottom: calc(14px + var(--b));
+    left: calc(14px + env(safe-area-inset-left, 0px));
+  }
+}
+@media (pointer: coarse) and (max-aspect-ratio: 1/1) {
+  #ideas button:nth-child(n + 3) {
+    display: none;
+  }
+  #start {
+    padding-top: calc(10px + var(--t)) !important;
+    gap: 10px;
+  }
+  #start .head {
+    display: contents;
+  }
+  #big {
+    order: 0;
+    margin-top: 40px;
+  }
+  #lead {
+    order: 1;
+    font-size: 14px;
+    margin: auto 0 0;
+  }
+  #form {
+    order: 2;
+    padding: 6px 16px 4px;
+  }
+  #ideas {
+    flex-wrap: nowrap;
+    margin: 10px 0;
+  }
+  #ideas button {
+    flex: 1 1 50%;
+    padding: 4px 8px;
+    font-size: 13px;
+    line-height: 1.3;
+  }
+  textarea {
+    height: 84px;
+  }
+}
+@media (max-height: 480px) {
+  #whoReads {
+    display: none;
+  }
+}
+body.fin #hud > :not(#cue):not(#fin) {
+  opacity: 0 !important;
+  pointer-events: none;
+  transition: opacity 0.15s;
+}
+#fin {
+  display: none;
+}
+body.fin #fin {
+  display: grid;
+  gap: 0.1em;
+  position: absolute;
+  left: max(6vw, 24px);
+  bottom: calc(9vh + var(--b));
+  max-width: min(84vw, 900px);
+  font-family: var(--type);
+}
+#fin b {
+  justify-self: start;
+  font-size: clamp(64px, 13vh, 132px);
+  line-height: 1.12;
+  font-weight: 800;
+  color: var(--paper);
+  background: #c8281a;
+  padding: 0 0.22em;
+  animation: stampin 0.5s 0.62s cubic-bezier(0.2, 1.5, 0.4, 1) both;
+}
+#fin strong {
+  font-size: clamp(24px, 5vh, 46px);
+  line-height: 1.3;
+  font-weight: 800;
+  margin-top: 0.35em;
+  -webkit-text-stroke: 8px var(--ink);
+  paint-order: stroke fill;
+  animation: rise 0.5s 0.95s both;
+}
+#fin span {
+  font:
+    900 clamp(15px, 2.4vh, 20px)/1.6 'Zen Kaku Gothic New',
+    sans-serif;
+  -webkit-text-stroke: 5px var(--ink);
+  paint-order: stroke fill;
+  animation: rise 0.5s 1.1s both;
+}
+@keyframes stampin {
+  0% {
+    opacity: 0;
+    transform: scale(1.9);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes rise {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #cue.on {
+    animation-timing-function: step-end;
+  }
+}
+</style>
+</head>
+<body>
+<canvas id="view" aria-label="戦いの部屋"></canvas>
+
+<main id="start" class="side">
+ <div class="head"><h1 id="big">ことば鍛冶</h1><p class="lead" id="lead">ことばで道具を打ち、
+きみの戦い方を覚える敵に挑む3回戦。</p></div>
+ <form id="form" class="sheet">
+  <p id="hint" hidden></p>
+  <div class="ask"><label for="words">どんな道具で戦う？</label><button type="button" class="text" id="draw">お題をひく</button></div>
+  <textarea id="words" maxlength="60" placeholder="例：眠くなる歌をうたうラッパ" enterkeyhint="go"></textarea>
+  <div class="ideas" id="ideas"></div>
+  <p class="err" id="err" role="alert" hidden></p>
+  <div class="start2"><button class="go" id="strike">鍛える</button><button class="go soft" type="button" id="watch">見るだけ<small>約1分半</small></button></div>
+  <p class="who" id="whoReads"></p>
+  <button type="button" class="text" id="same" hidden></button>
+  <div class="links"><button type="button" class="text" id="more">ほかの見本</button><button type="button" class="text" id="toBook" hidden></button><button type="button" class="text" id="toZukan"></button></div>
+ </form>
+</main>
+
+<section id="tool" class="side" hidden>
+ <div class="sheet">
+  <p class="who" id="tWho"></p><h2 id="tName"></h2><p class="say" id="tLine"></p>
+  <div class="roll"><ul class="from" id="tFrom"></ul><ul class="acts" id="tActs"></ul><p class="keep" id="tTrial"></p></div>
+  <button class="go" id="fight">これで戦う</button>
+  <button class="go soft" id="quick" hidden>待たずに、いま打つ</button>
+  <button class="text" id="redo">打ち直す</button>
+ </div>
+</section>
+
+<section id="book" class="side" hidden>
+ <div class="sheet">
+  <h2>道具帳</h2><p id="bSay"></p>
+  <div class="roll"><ul class="shelf" id="shelf"></ul></div>
+  <div class="two"><button class="go" id="bUse">これで戦う</button><button class="go soft" id="bMix">混ぜる</button></div>
+  <div class="links"><button class="text" id="bBack">もどる</button><button class="text" id="bDrop">この道具を捨てる</button></div>
+ </div>
+</section>
+
+<section id="zukan" hidden>
+ <div class="sheet"><h2>技図鑑</h2><div class="tabs" id="tabs"></div><ul id="cards"></ul><button class="go" id="zBack">もどる</button></div>
+</section>
+
+<section id="hud" hidden>
+ <div class="foe"><div class="top"><span id="foeName">オボエ</span><span id="round"></span></div><div class="bar"><u id="foeLag"></u><i id="foeHp"></i></div><ul class="states" id="states"></ul><p id="tip"></p></div>
+ <div class="me"><span id="meName"></span><div class="bar"><u id="meLag"></u><i id="meHp"></i></div></div>
+ <div id="pops" aria-hidden="true"></div>
+ <div class="keys"><button class="key best" id="kC"><i></i><b></b><small class="pc">E / L</small></button><button class="key roll" id="kD"><i></i><b>よける</b><small class="pc">スペース</small></button><button class="key" id="kB"><i></i><b></b><small class="pc">K<span>右クリック</span></small></button><button class="key" id="kA"><i></i><b></b><small class="pc">J<span>左クリック</span></small></button></div>
+ <button id="auto" type="button" aria-pressed="true"></button>
+ <button id="peek" type="button" aria-pressed="false">頭の中</button>
+ <aside id="mind" hidden aria-label="オボエの頭の中"><h3>オボエの頭の中</h3><canvas id="mindMap" aria-hidden="true"></canvas><p id="mindWhy"></p><p id="mindKey" hidden>白い印は、きみと練習する前の脳</p></aside>
+ <div id="stick" hidden><i></i></div>
+ <div id="cue"></div>
+ <div id="fin"></div>
+</section>
+
+<section id="train" hidden>
+ <div class="sheet">
+  <h2 id="trTitle"></h2><p id="trLead"></p>
+  <div class="films" id="films"></div>
+  <div class="pair">
+   <div><div id="rateOf">きみに勝てる見込み</div><div class="rate"><span id="r0"></span><small>から</small><em id="r1"></em></div><svg id="curve" role="img" aria-label="練習中の勝率の変化"></svg><p class="how">きみのまねと240回戦って数えた、おおよその数字。まねの強さは、いまの戦いの結果に合わせてある。</p></div>
+   <div id="habits"><h3>オボエが気づいた、きみのくせ</h3><canvas id="heat" width="180" height="180" role="img" aria-label="きみがよくいた場所"></canvas><ul id="ways"></ul></div>
+   <div id="after" hidden><ul class="found" id="found"></ul><p class="weak" id="weak"></p><button class="go" id="next">次の道具を打つ</button></div>
+  </div>
+ </div>
+</section>
+
+<section id="lost" class="side" hidden>
+ <div class="sheet"><h2>負けた…</h2><p id="lostP"></p><button class="go" id="again">同じ道具でもう一度</button><button class="go soft" id="help"></button><button class="go soft" id="goOn" hidden></button><button class="text" id="other">別の道具を打つ</button></div>
+</section>
+
+<section id="end" class="side" hidden>
+ <div class="sheet"><h2 id="endT">3回戦、勝ち抜き！</h2><p id="endP"></p><ul class="acts" id="endL"></ul><button class="go" id="deeper">第4戦へ進む</button><button class="text" id="copy">結果をコピー</button> <button class="text" id="fresh">最初から打つ</button></div>
+</section>
+
+<div id="say" hidden role="status"><div id="sayDots"></div><p><b id="sayText"></b><small id="saySmall"></small></p><button type="button" id="saySkip"></button></div>
+
+<section id="menu" hidden role="dialog" aria-labelledby="mnTitle">
+ <div class="sheet"><h2 id="mnTitle"></h2>
+  <div id="mnMain">
+   <div class="row"><span>強さ</span><div class="pick" id="mnLevel" role="group" aria-label="強さ"></div></div><p id="mnLevelNote"></p>
+   <label class="row"><span>音楽</span><input type="range" id="volM" min="0" max="10"></label>
+   <label class="row"><span>効果音</span><input type="range" id="volS" min="0" max="10"></label>
+   <div class="switches" id="mnSwitches"></div>
+   <div class="links"><button type="button" class="text" id="mnGuide">遊び方</button><button type="button" class="text" id="mnLesson">稽古をもう一度</button><button type="button" class="text" id="mnQuit"></button></div>
+  </div>
+  <div id="mnHow" hidden><ul id="mnKeys"></ul><h3>オボエの7つの技</h3><ul id="mnAttacks"></ul></div>
+  <button class="go" id="mnBack"></button>
+ </div>
+</section>
+
+<div class="corner"><button class="icon" id="gear" aria-label="設定とひと休み"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button><button class="icon" id="mute" aria-label="音を消す"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/><path id="wave" d="M15.5 9a4 4 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/></svg></button></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js"></script>
+<script src="sim.js"></script>
+<script src="coach.js"></script>
+<script src="brains.js"></script>
+<script src="lexicon.js"></script>
+<script src="stage.js"></script>
+<script src="boss.js"></script>
+<script src="world.js"></script>
+<script src="forge.js"></script>
+<script src="smith.js"></script>
+<script src="voice.js"></script>
+<script src="mind.js"></script>
+<script src="habits.js"></script>
+<script src="music.js"></script>
+<script src="sound.js"></script>
+<script src="game.js"></script>
+<script src="menu.js"></script>
+<script src="guide.js"></script>
+</body>
+</html>
