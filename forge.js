@@ -662,20 +662,23 @@ ${mix ? `これは、次の2つの道具を1つに打ち合わせたものです
 ・物の名前 → 道具の見た目と、技の形（form）
 ・動きの言葉 → 技の形（form）
 ・様子や気持ちの言葉（熱い、眠い、しつこい、重い…） → 効果（effects）、くせ（quirk）、重さ（weight）
-言葉を1つも無駄にせず、どれかの技か効果かくせに必ずつなげる。
+・火、水、氷、草、土、雷、風、光、闇を思わせる言葉 → その属性の効果（burn、wet、freeze、leaf、earth、shock、wind、light、dark）
+・形のない言葉（無、確率、資本主義、時間、民主主義、嫉妬…）が主役のとき → 理（law）を1つ選び、戦いのルールそのものを変える。道具の見た目は、その言葉を1文字で表した大きな活字（glyph）を主役にする。技もその言葉の意味から考える
+・作品、キャラクター、商品、実在の人の名前 → その名前、見た目、技名、決めポーズ、有名な演出は使わない。「速い」「伸びる」「分身する」のような性質だけを取り出し、まったく別の新しい道具にする
+言葉を1つも無駄にせず、どれかの技か効果かくせか理に必ずつなげる。
 
 返す形式：
-{"name":"道具の名前（12文字以内）","line":"鍛冶屋の短いひとこと（28文字以内）","color":"#rrggbb 技の色。白・黒・赤は避ける","weight":1〜10,"quirk":"くせの一覧から1つ。合うものがなければ空文字",
+{"name":"道具の名前（12文字以内）","line":"鍛冶屋の短いひとこと（28文字以内）","color":"#rrggbb 技の色。白・黒・赤は避ける","weight":1〜10,"quirk":"くせの一覧から1つ。合うものがなければ空文字","law":"形のない言葉が主役のときだけ、理の一覧から1つ。ほかは空文字",
 "picked":[["ことばの中からそのまま抜き出した部分","それが何になったか（14文字以内）"]],
-"parts":[{"shape":"box|ball|rod|cone|ring|disc","at":[x,y,z],"size":[x,y,z],"turn":[x,y,z],"color":"#rrggbb","shine":true}],
+"parts":[{"shape":"box|ball|rod|cone|ring|disc|glyph","at":[x,y,z],"size":[x,y,z],"turn":[x,y,z],"color":"#rrggbb","shine":true}],
 "actions":[{"verb":"技の名前（5文字以内）","note":"何が起きるか（18文字以内）","form":"技の形の一覧から","power":0〜10,"reach":1〜10,"size":1〜10,"speed":1〜10,"time":1〜10,"count":1〜6,"homing":0〜3,"effects":{"push":0〜3},"shot":[partsと同じ形式]}],
 "special":{actionsの1つと同じ形式。verbは10文字まで}}
 
 picked：2〜4組。
-parts：手に持つ道具の見た目。5〜12個を重ねて、ひと目で何かわかる形にする。握る所が原点、yが上、zが敵の方、単位はm、全体で高さ1.2mくらい。turnは度。rodとconeとdiscは軸がy向き、ringは正面がz向きの輪。
+parts：手に持つ道具の見た目。5〜12個を重ねて、ひと目で何かわかる形にする。握る所が原点、yが上、zが敵の方、単位はm、全体で高さ1.2mくらい。turnは度。rodとconeとdiscは軸がy向き、ringは正面がz向きの輪。glyphは立体の活字で、"ch":"1文字" を足す（例：{"shape":"glyph","ch":"無","at":[0,0.75,0],"size":[0.9,0.9,0.2],"color":"#3a5bd9"}）。正面はz向き。
 actions：2個。役割を変え、できれば組み合わせると効くようにする（例：水で濡らす技と、電気の技）。1つの動きしかない道具なら1個でもよい。
-special：たまに出せる奥義。その言葉をいちばん大げさにした、actionsとは違うformの大技。
-shot：飛ぶ物、置く物、仲間、降る物、転がる物の見た目を1〜6個の部品で作る。swing、thrust、pulse、spin、combo、whip、beam、wave、ripple、tether、dash、leap、warp、ride、guard、self、mimicでは省く。
+special：たまに出せる奥義。その言葉をいちばん大げさにした、actionsとは違うformの大技。siege、volley、laser、realm、giantばかりにせず、hops、pinball、reckon、cocoon、train、pillar、windmill、cross、converge、remote、knockなども含めて、言葉に一番合うものを選ぶ。
+shot：飛ぶ物、置く物、仲間、降る物、転がる物の見た目を1〜6個の部品で作る。swing、thrust、pulse、spin、combo、whip、beam、laser、wave、ripple、tether、dash、leap、warp、ride、iai、rush、guard、self、mimic、realm、morph、stop、latch、knock、burrow、hops、pinball、reckon、recall、stealth、pillar、windmillでは省く。snipe、flip、reclaim、converge、swap、cocoonは先が+yで、省くと道具そのものが飛ぶ。trainでは走り抜ける巨大なもの。volley、siege、portalでは飛び出す物（先が+y）で、省くと道具そのものが飛び出す。giantでは現れる巨大なもの、eruptでは床から突き出すもの。
 
 技の形（form）：
 ${Lex.list(Lex.FORMS)}
@@ -688,6 +691,11 @@ ${Lex.list(Lex.EFFECTS)}
 
 くせ（quirk、道具に1つ）：
 ${Lex.list(Lex.QUIRKS)}
+
+理（law、形のない言葉だけ。選ぶとくせは付かない）：
+${Object.entries(Lex.LAWS)
+  .map(([k, v]) => `${k} ${v[0]}：${v[1]}（${v[2]}）`)
+  .join('\n')}
 
 大事なこと：
 ・言葉の意味に忠実に。その道具が現実にしそうな動きを選び、おもしろい言葉ほど素直に形にする。
@@ -703,6 +711,11 @@ ${Lex.list(Lex.QUIRKS)}
   // Nothing from the answer is trusted: every text is cut to length and every number is put in range here or in Sim.clean().
   function tidy(raw, words) {
     if (!raw || typeof raw !== 'object' || !Array.isArray(raw.actions) || !raw.actions.length) throw new Error('bad tool');
+    // Help alone wins nothing: a tool that only heals or changes its owner gets a plain blow as well.
+    if (raw.actions.slice(0, 2).every(a => a && ['self', 'morph', 'recall', 'stealth'].includes(a.form)))
+      raw = Object.assign({}, raw, {
+        actions: [raw.actions[0], { verb: '振る', note: '思いきり振る', form: 'swing', power: 4, reach: 4, size: 4 }],
+      });
     const HUE = /^#[0-9a-f]{6}$/i,
       parts = World.safeParts(raw.parts),
       spec = Sim.clean(raw),
@@ -795,6 +808,7 @@ ${Lex.list(Lex.QUIRKS)}
       color: a.color,
       weight: (a.spec.weight + b.spec.weight) / 2,
       quirk: flip ? a.spec.quirk || b.spec.quirk : b.spec.quirk || a.spec.quirk,
+      law: flip ? a.spec.law || b.spec.law : b.spec.law || a.spec.law,
       picked: [],
       parts: a.parts.slice(0, 7).concat(low),
       actions: [S(a, 0), S(b, 0)],
@@ -812,6 +826,7 @@ ${Lex.list(Lex.QUIRKS)}
       picked: t.picked,
       weight: t.spec.weight,
       quirk: t.spec.quirk,
+      law: t.spec.law,
       actions: (t.spec.actions || []).map((a, i) =>
         Object.assign({}, a, {
           note: (t.notes || [])[i],

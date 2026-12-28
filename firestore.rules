@@ -1,0 +1,36 @@
+rules_version = '2';
+// What the ranking takes. Everyone may read it. A record belongs to the browser that made it,
+// holds numbers and names of moves only, and can go up by one fight every 15 seconds at most.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function mine(id) {
+      return request.auth != null && request.auth.uid == id;
+    }
+    function fine() {
+      let d = request.resource.data;
+      return d.keys().hasAll(['n', 'turns', 'secs', 'score', 'who', 'tool', 'at'])
+        && d.keys().hasOnly(['n', 'turns', 'secs', 'score', 'who', 'tool', 'at'])
+        && d.at == request.time
+        && d.n is int && d.n >= 1 && d.n <= 999
+        && d.turns is int && d.turns >= d.n && d.turns <= 9999
+        && d.secs is int && d.secs >= d.n && d.secs <= 99999
+        && d.score == d.n * 1000000000 - d.turns * 100000 - d.secs
+        && d.who is list && d.who.size() == 2
+        && d.who[0] is int && d.who[0] >= 0 && d.who[0] < 1000
+        && d.who[1] is int && d.who[1] >= 0 && d.who[1] < 1000
+        && d.tool is string && d.tool.matches('^[a-z]{0,12}(,[a-z]{0,12}){4}$');
+    }
+    function climbs() {
+      return request.resource.data.n <= resource.data.n + 1
+        && request.resource.data.score >= resource.data.score
+        && request.time.toMillis() - resource.data.at.toMillis() >= 15000;
+    }
+    // easy1, normal1: the two levels, with the number of the season
+    match /{table}/{id} {
+      allow read: if true;
+      allow create: if table.matches('^(easy|normal)[0-9]{1,2}$') && mine(id) && fine() && request.resource.data.n == 1;
+      allow update: if mine(id) && fine() && climbs();
+      allow delete: if mine(id);
+    }
+  }
+}

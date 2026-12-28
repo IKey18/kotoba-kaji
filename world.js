@@ -4,9 +4,11 @@
   const T = THREE,
     R = Sim.R,
     RED = '#ff3a24',
+    SURE = '#ffc21a',
     PAPER = '#fffdf7',
     INK = '#17130f',
     BLUE = '#3f86ff',
+    WHITE = new T.Color('#ffffff'),
     { mesh, lathe, plate, light, weld, PIC, TYPE, TAU, GOLD } = Kit;
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v)),
     lerp = (a, b, t) => a + (b - a) * t,
@@ -83,6 +85,7 @@
 
   // One forged part. Sizes come from the smith (Claude) in metres, already checked by safeParts().
   const HUE = /^#[0-9a-f]{6}$/i;
+  const one = c => (typeof c === 'string' ? [...c.trim()][0] || '' : ''); // a part can be one character, printed solid
   function safeParts(list, max = 12, reach = 1.5) {
     const n = (v, a, b, d) => {
         v = Number(v);
@@ -93,7 +96,10 @@
       .slice(0, max)
       .filter(p => p && typeof p === 'object')
       .map(p => ({
-        shape: ['box', 'ball', 'rod', 'cone', 'ring', 'disc'].includes(p.shape) ? p.shape : 'box',
+        shape: ['box', 'ball', 'rod', 'cone', 'ring', 'disc', ...(one(p.ch) ? ['glyph'] : [])].includes(p.shape)
+          ? p.shape
+          : 'box',
+        ...(p.shape === 'glyph' && one(p.ch) ? { ch: one(p.ch) } : {}),
         at: v3(p.at, -reach, reach, 0),
         size: v3(p.size, 0.03, reach, 0.2),
         turn: v3(p.turn, -180, 180, 0),
@@ -120,6 +126,14 @@
       c = new T.Color(),
       two = [null, null];
     for (const p of parts) {
+      if (p.shape === 'glyph') {
+        const m = Magic.glyph(p.ch, p.color, p.size[1] > 0.7);
+        m.position.set(...p.at);
+        m.rotation.set(...p.turn.map(d => (d * Math.PI) / 180));
+        m.scale.set(p.size[0], p.size[1], Math.max(0.5, p.size[2] * 4));
+        g.add(m);
+        continue;
+      }
       const [x, y, z] = p.size,
         q = p.shape === 'box' ? box(x, y, z, Math.min(0.05, x / 4, y / 4, z / 4)) : SHAPES[p.shape] || SHAPES.ball;
       D.position.set(...p.at);
@@ -179,6 +193,11 @@
     forget: '#cfc6ff',
     push: '#ffffff',
     pull: '#5b6cff',
+    leaf: '#6fd66a',
+    earth: '#c08a50',
+    wind: '#c8fff0',
+    light: '#fff0a8',
+    dark: '#8a3fd8',
   };
   const toneOf = a => {
     if (!a) return null;
@@ -218,6 +237,17 @@
     trap: c => [
       q('disc', [0, 0.05, 0], [0.9, 0.1, 0.9], '#3a3f58'),
       ...[0, 1, 2, 3, 4].map(i => q('cone', [Math.cos(i * 1.257) * 0.3, 0.2, Math.sin(i * 1.257) * 0.3], [0.14, 0.3, 0.14], c)),
+    ],
+    mine: c => [
+      q('ball', [0, 0.26, 0], [0.5, 0.5, 0.5], '#2b2d42'),
+      q('ring', [0, 0.26, 0], [0.6, 0.6, 0.6], c, [90, 0, 0], true),
+      q('rod', [0, 0.56, 0], [0.09, 0.2, 0.09], c),
+    ],
+    train: c => [
+      q('box', [0, 0.55, 0], [0.86, 0.72, 1.1], c),
+      q('box', [0, 0.98, 0], [0.96, 0.14, 1.2], '#ffffff'),
+      q('ball', [0, 0.5, 0.56], [0.34, 0.34, 0.2], '#ffe14a', undefined, true),
+      ...[-0.3, 0.3].flatMap(z => [-0.42, 0.42].map(x => q('disc', [x, 0.2, z], [0.4, 0.12, 0.4], '#3a3f58', [0, 0, 90]))),
     ],
     hook: c => [
       q('ring', [0, 0, 0], [0.5, 0.5, 0.5], c, [0, 90, 0], true),
@@ -280,10 +310,14 @@
       this.bits = [];
       this.splats();
       this.tellers();
+      this.magic = new Magic(this);
+      this.parts = null;
       this.write('');
       this.resize();
     }
     write(words) {
+      this.words = words;
+      Magic.typeset(words);
       this.stage.write(words);
     }
     // How finely to draw: 0 is best, 3 is for the slowest devices. Fewer and fewer pixels, and no shadows at the end.
@@ -486,20 +520,29 @@
     hold(parts) {
       const free = o => {
           if (o.geometry) o.geometry.dispose();
-          if (o.material && o.material !== DULL && o.material !== SHINY && o.material.dispose) o.material.dispose();
+          if (o.material && o.material !== DULL && o.material !== SHINY && !o.material.shared && o.material.dispose)
+            o.material.dispose();
         },
         g = this.hero.grip;
       g.traverse(free);
       g.clear();
       for (const p of this.protos.values()) p.traverse(free);
       this.protos.clear();
+      this.magic.forget();
       this.toolMesh = null;
+      this.letter = 0;
+      this.parts = parts;
       if (!parts) return;
+      const late = Magic.typeset(parts.map(p => p.ch || '').join(''));
+      if (late) late.then(() => this.parts === parts && this.hold(parts));
       const m = forge(parts),
         b = new T.Box3().setFromObject(m),
         s = b.getSize(new T.Vector3()),
-        k = Math.min(1.25, 1.35 / Math.max(s.x, s.y, s.z, 0.3));
+        letter = parts.some(p => p.shape === 'glyph' && p.size[1] > 0.7), // a tool that is one big character: held high, where it can be read
+        k = letter ? Math.min(1.5, 2.3 / Math.max(s.x, s.y, s.z, 0.3)) : Math.min(1.25, 1.35 / Math.max(s.x, s.y, s.z, 0.3));
       m.scale.setScalar(k);
+      if (letter) m.position.y = 0.16;
+      this.letter = letter ? k : 0;
       g.add(m);
       this.toolMesh = m;
     }
@@ -768,10 +811,20 @@
         }),
       );
       this.beamB = new T.Mesh(bg, new T.MeshBasicMaterial({ color: bright('#ffffff', 2.4), fog: false }));
-      this.beamB.scale.set(0.42, 0.42, 1);
+      this.beamB.scale.set(0.4, 0.4, 1);
       this.beam.add(this.beamA, this.beamB);
       this.beam.visible = false;
       this.scene.add(this.beam);
+      // The arms of light that turn round the smith.
+      this.mill = Array.from({ length: 6 }, () => {
+        const m = new T.Group(),
+          core = new T.Mesh(bg, this.beamB.material);
+        core.scale.set(0.4, 0.4, 1);
+        m.add(new T.Mesh(bg, this.beamA.material), core);
+        m.visible = false;
+        this.scene.add(m);
+        return m;
+      });
       this.waves = Array.from({ length: 12 }, () => {
         const m = flat(new T.PlaneGeometry(2, 2), light(PIC.ring(), '#ffffff'), 0.06);
         m.t = 9;
@@ -791,6 +844,9 @@
       );
       this.dome.visible = false;
       this.scene.add(this.dome);
+      this.ball = new T.Mesh(new T.SphereGeometry(0.95, 24, 16), light(PIC.veil(), '#ffffff', { opacity: 0.8 }));
+      this.ball.visible = false;
+      this.scene.add(this.ball);
       // Shown through the boss when the hero stands behind it.
       this.here = new T.Mesh(
         new T.ConeGeometry(0.3, 0.5, 4),
@@ -913,7 +969,7 @@
     // ---- things the tool leaves in the room
     // Built once for each kind, then copied, so a tool that fires all the time costs nothing extra.
     dress(e, look) {
-      const key = `${e.k}|${e.i}|${e.foe ? 1 : 0}|${e.k === 'ripple' || e.k === 'ringB' || e.k === 'wave' ? '' : e.r.toFixed(2)}|${e.w && (e.k === 'shot' || e.k === 'drop') ? e.w : 0}`;
+      const key = `${e.k}|${e.i}|${e.foe ? 1 : 0}|${['ripple', 'ringB', 'wave', 'swell'].includes(e.k) ? '' : e.r.toFixed(2)}|${e.w && (e.k === 'shot' || e.k === 'drop') ? e.w : 0}|${e.k === 'rift' || e.k === 'siege' ? e.n % 4 : e.k === 'flip' ? e.n : 0}`;
       let p = this.protos.get(key);
       if (!p) {
         p = this.make(e, look);
@@ -924,6 +980,8 @@
       g.traverse(o => {
         if (o.name === 'spin') g.spin = o;
         if (o.name === 'disc') g.disc = o;
+        if (o.name === 'tear') g.tear = o;
+        if (o.name === 'arm') g.arm = o;
         if (o.isSprite && o.position.y > 90) halo = o;
       });
       if (halo) {
@@ -931,6 +989,7 @@
         if (g.spin) g.spin.add(halo);
       }
       g.turn0 = this.hero.root.rotation.y;
+      g.whole = p.whole;
       return g;
     }
     make(e, look) {
@@ -973,6 +1032,250 @@
         q.position.y = y;
         g.add(q);
       };
+      // a thing that flies with its tip in front: what the smith drew for it, or the tool itself
+      const dart = size => {
+        const h = new T.Group(),
+          m = own || this.parts ? fit(forge(own || this.parts), size) : mesh(new T.ConeGeometry(0.09, size, 6), mat(tint)),
+          b = new T.Box3().setFromObject(m),
+          [, wide, long] = b
+            .getSize(new T.Vector3())
+            .toArray()
+            .sort((p, q) => p - q),
+          k = wide > long * 0.55 ? (e.a && e.a.count > 16 ? 0.42 : 0.58) : 1; // a swarm of square things, such as letters, would hide the fight
+        m.scale.multiplyScalar(k);
+        b.min.multiplyScalar(k);
+        b.max.multiplyScalar(k);
+        m.position.set(-(b.min.x + b.max.x) / 2, -(b.min.y + b.max.y) / 2, -(b.min.z + b.max.z) / 2);
+        h.add(m);
+        h.rotation.x = Math.PI / 2;
+        const o = new T.Group();
+        o.add(h);
+        o.name = 'spin';
+        return o;
+      };
+      if (e.k === 'cut' || e.k === 'knock' || e.k === 'reckon') return g;
+      if (['snipe', 'flip', 'reclaim', 'converge', 'swap'].includes(e.k)) {
+        const d = dart({ snipe: 1.5, swap: 1.1, converge: 1.05 }[e.k] || 1.2);
+        g.add(d);
+        aura(e.k === 'flip' && e.n ? '#ffb81a' : toneOf(e.a) || tint, e.k === 'flip' && e.n ? 2.6 : 1.7, 0.5);
+        if (e.k === 'reclaim') flat(new T.RingGeometry(0.62, 0.74, 36), tint, 0.9, 0.05 - 0.42);
+        if (e.k === 'swap')
+          for (const [r, c] of [
+            [0.5, tint],
+            [0.36, '#ffffff'],
+          ])
+            d.add(
+              new T.Mesh(new T.TorusGeometry(r, 0.035, 6, 32), new T.MeshBasicMaterial({ color: bright(c, 1.8), fog: false })),
+            );
+        return g;
+      }
+      if (e.k === 'swell') {
+        const h = new T.Group(),
+          skin = mat(tint, {
+            roughness: 0.12,
+            transparent: true,
+            opacity: 0.5,
+            emissive: tint,
+            emissiveIntensity: 0.5,
+            depthWrite: false,
+          });
+        h.add(
+          own ? fit(forge(own), 1.15) : mesh(new T.IcosahedronGeometry(0.42, 1), mat('#ffffff')),
+          mesh(new T.SphereGeometry(1, 28, 20), skin),
+        );
+        h.name = 'spin';
+        g.add(h);
+        g.add(
+          new T.Mesh(
+            new T.SphereGeometry(1.05, 28, 20),
+            new T.MeshBasicMaterial({
+              color: bright(tint, 1.5),
+              side: T.BackSide,
+              transparent: true,
+              opacity: 0.8,
+              depthWrite: false,
+            }),
+          ),
+        );
+        return g;
+      }
+      if (e.k === 'cocoon') {
+        g.add(dart(1));
+        const shell = new T.Group(),
+          line = new T.MeshStandardMaterial({ color: '#ffffff', roughness: 0.8, emissive: tint, emissiveIntensity: 0.35 });
+        for (let i = 0; i < 9; i++) {
+          const o = mesh(new T.TorusGeometry(1, 0.035 + (i % 3) * 0.012, 6, 40), i % 3 ? line : mat(tint));
+          o.rotation.set(i * 0.7, i * 1.3, 0);
+          o.scale.setScalar(0.96 + (i % 4) * 0.02);
+          shell.add(o);
+        }
+        shell.add(
+          new T.Mesh(
+            new T.SphereGeometry(0.97, 26, 18),
+            new T.MeshBasicMaterial({ color: tint, transparent: true, opacity: 0.32, depthWrite: false }),
+          ),
+        );
+        shell.name = 'arm';
+        shell.visible = false;
+        g.add(shell);
+        return g;
+      }
+      if (e.k === 'train') {
+        const h = new T.Group();
+        for (let i = 0; i < 3; i++) {
+          const m = fit(forge(own || STAND.train(tint)), (i ? 1.9 : 2.4) * clamp(e.r, 0.8, 1.6)),
+            b = new T.Box3().setFromObject(m);
+          m.position.y -= b.min.y;
+          m.position.z -= 0.6 + i * 2.1;
+          h.add(m);
+        }
+        h.name = 'spin';
+        g.add(h);
+        flat(new T.PlaneGeometry(e.r * 2, R * 2 + 1), toneOf(e.a) || tint, 0.4).position.z = R + 1.5;
+        return g;
+      }
+      if (e.k === 'pillar') {
+        const h = new T.Group(),
+          tube = (r, m) => {
+            const o = new T.Mesh(new T.CylinderGeometry(r, r, 9, 30, 1, true), m);
+            o.position.y = 4.5;
+            h.add(o);
+          };
+        tube(1, light(PIC.veil(), bright(tint, 2), { opacity: 0.9 }));
+        tube(
+          0.72,
+          new T.MeshBasicMaterial({
+            color: bright(tint, 1.6),
+            transparent: true,
+            opacity: 0.34,
+            depthWrite: false,
+            blending: T.AdditiveBlending,
+            fog: false,
+          }),
+        );
+        tube(
+          0.34,
+          new T.MeshBasicMaterial({
+            color: bright('#ffffff', 2),
+            transparent: true,
+            opacity: 0.85,
+            depthWrite: false,
+            fog: false,
+          }),
+        );
+        h.name = 'spin';
+        g.add(h);
+        flat(new T.RingGeometry(0.84, 1, 48), tint, 0.9);
+        return g;
+      }
+      if (e.k === 'rift') {
+        const t = Magic.tear(0.56, 0.92, e.n);
+        t.name = 'tear';
+        const d = dart(2);
+        d.children[0].scale.set(1.15, 1, 1.15);
+        g.add(t, d);
+        return g;
+      }
+      if (e.k === 'siege') {
+        const t = Magic.tear(0.62, 0.98, e.n);
+        t.name = 'tear';
+        g.add(t, dart(1.45));
+        return g;
+      }
+      if (e.k === 'shot' && e.w === 3) {
+        g.add(dart(1.6));
+        aura(toneOf(e.a) || tint, 1.5, 0.45);
+        return g;
+      }
+      if (e.k === 'gate' || e.k === 'door') {
+        const t = Magic.tear(e.k === 'gate' ? 1.5 : 1.35, 2.4, e.k === 'gate' ? 1 : 2),
+          a = dart(2);
+        t.name = 'tear';
+        t.position.y = 1.2;
+        a.visible = false;
+        g.add(t);
+        if (e.k === 'door') g.add(a);
+        flat(new T.RingGeometry(0.86, 1, 48), '#8a5bff', 0.8);
+        return g;
+      }
+      if (e.k === 'clone') {
+        const m = this.magic.twin(tint);
+        m.scale.setScalar(1.22);
+        m.name = 'spin';
+        g.add(m);
+        return g;
+      }
+      if (e.k === 'giant') {
+        const h = new T.Group();
+        if (own) {
+          const m = fit(forge(own), 4.6),
+            b = new T.Box3().setFromObject(m);
+          m.position.y -= b.min.y;
+          h.add(m);
+          g.whole = true;
+        } else {
+          const m = this.magic.twin('#1a1030', false),
+            a = dart(3.6),
+            eye = [-1, 1].map(d =>
+              mesh(new T.SphereGeometry(0.075, 10, 8), new T.MeshBasicMaterial({ color: bright(tint, 3) }), d * 0.13, 1.1, 0.27),
+            );
+          m.material.emissive.set(tint);
+          m.material.emissiveIntensity = 0.16;
+          m.material.opacity = 0.84;
+          m.scale.setScalar(4);
+          m.add(...eye);
+          a.name = 'arm';
+          a.rotation.x = -Math.PI / 2;
+          a.position.set(1.7, 3.6, 0.6);
+          h.add(m);
+          g.add(a);
+        }
+        h.name = 'spin';
+        g.add(h);
+        flat(new T.CircleGeometry(1.5, 40), tint, 0.3);
+        return g;
+      }
+      if (e.k === 'spike') {
+        if (own) {
+          const m = fit(forge(own), Math.max(0.9, e.r * 2.4)),
+            b = new T.Box3().setFromObject(m),
+            h = new T.Group();
+          m.position.y -= b.min.y;
+          h.add(m);
+          h.name = 'spin';
+          g.add(h);
+        }
+        flat(new T.RingGeometry(e.r * 0.8, e.r, 32), toneOf(e.a) || tint, 0.55);
+        return g;
+      }
+      if (e.k === 'hole') {
+        const h = new T.Group();
+        h.add(
+          mesh(new T.SphereGeometry(e.r * 0.55, 26, 18), new T.MeshBasicMaterial({ color: '#07040d', fog: false })),
+          new T.Mesh(
+            new T.SphereGeometry(e.r * 0.6, 26, 18),
+            new T.MeshBasicMaterial({ color: bright(tint, 1.8), side: T.BackSide, fog: false }),
+          ),
+        );
+        for (let i = 0; i < 3; i++) {
+          const r = new T.Mesh(
+            new T.TorusGeometry(e.r * (0.85 + i * 0.22), 0.035, 6, 48, 4.4),
+            new T.MeshBasicMaterial({ color: bright(i % 2 ? '#ffffff' : tint, 1.8), fog: false }),
+          );
+          r.rotation.set(1.35 + i * 0.12, i * 0.3, i * 2);
+          h.add(r);
+        }
+        if (own)
+          for (let i = 0; i < 3; i++) {
+            const o = fit(forge(own), 0.5);
+            o.position.set(Math.cos(i * 2.1) * e.r * 1.15, 0, Math.sin(i * 2.1) * e.r * 1.15);
+            h.add(o);
+          }
+        h.name = 'spin';
+        g.add(h);
+        flat(new T.CircleGeometry(e.r * 1.3, 40), '#0a0612', 0.75);
+        return g;
+      }
       if (e.k === 'orb') {
         g.add(
           mesh(
@@ -997,17 +1300,17 @@
         return g;
       }
       if (e.k === 'stamp') {
-        const dark = mat('#2b2d42', { roughness: 0.3, metalness: 0.7 }),
+        const dark = mat(e.read ? '#7a5a1c' : '#2b2d42', { roughness: 0.3, metalness: 0.7 }),
           f = new T.MeshStandardMaterial({
-            map: face('印', PAPER, RED),
+            map: e.read ? face('読', INK, SURE) : face('印', PAPER, RED),
             roughness: 0.4,
-            emissive: '#ff3a20',
+            emissive: e.read ? '#ffae20' : '#ff3a20',
             emissiveIntensity: 0.4,
           }),
-          m = mesh(new T.BoxGeometry(1.5, 2, 1.5), [dark, dark, dark, mat(RED), f, dark], 0, 1, 0);
+          m = mesh(new T.BoxGeometry(1.5, 2, 1.5), [dark, dark, dark, mat(e.read ? SURE : RED), f, dark], 0, 1, 0);
         m.name = 'spin';
         g.add(m);
-        const w = flat(new T.CircleGeometry(e.r, 40), '#ff3a2a', 0.8);
+        const w = flat(new T.CircleGeometry(e.r, 40), e.read ? SURE : '#ff3a2a', 0.8);
         w.material.map = PIC.warn();
         return g;
       }
@@ -1101,6 +1404,9 @@
             orbit: Math.max(0.42, e.r * 2.1),
             roll: e.r * 2.1,
             decoy: 1.6,
+            mine: 0.62,
+            cross: 0.8,
+            streak: Math.max(0.5, e.r * 2.6),
           }[e.k] || 0.6;
       const stand = STAND[e.k],
         m = own
@@ -1109,7 +1415,7 @@
             ? fit(forge(stand(tint)), size)
             : mesh(new T.IcosahedronGeometry(size / 2, 1), mat(tint)),
         b = new T.Box3().setFromObject(m),
-        low = ['trap', 'grow', 'zone', 'wall', 'turret', 'helper', 'decoy'].includes(e.k);
+        low = ['trap', 'grow', 'zone', 'wall', 'turret', 'helper', 'decoy', 'mine'].includes(e.k);
       const hold = new T.Group();
       m.position.y -= low ? b.min.y : (b.min.y + b.max.y) / 2;
       hold.add(m);
@@ -1118,6 +1424,7 @@
       if (!low && e.k !== 'hook') aura(toneOf(e.a) || tint, size * 2.6, 0.5, e.k === 'drop' ? 99 : 0);
       if (e.k === 'zone' || e.k === 'trap') flat(new T.CircleGeometry(e.r, 40), tint, e.k === 'zone' ? 0.42 : 0.25);
       if (e.k === 'grow') flat(new T.RingGeometry(0.94, 1, 48), tint, 0.7);
+      if (e.k === 'mine') flat(new T.RingGeometry(blast * 0.95, blast, 48), tint, 0.6);
       if (e.k === 'drop') flat(new T.CircleGeometry(blast, 40), tint, e.w ? 0.2 : 0.32);
       if (e.k === 'decoy') flat(new T.CircleGeometry(0.7, 32), tint, 0.3);
       return g;
@@ -1133,7 +1440,319 @@
       g.position.x = x;
       g.position.z = z;
       g.scale.setScalar(Math.max(0.05, q));
+      const M = this.magic,
+        el = Magic.main(e.a),
+        face = Math.atan2(this.cam.position.x - x, this.cam.position.z - z),
+        open = Math.min(1, e.age * 6);
+      if (e.k === 'shot' && e.w === 3) {
+        g.position.y = 1;
+        g.rotation.y = along;
+        g.spin.rotation.z += dt * 9;
+        if (el) M.trail(el, x, 1, z, dt, 26);
+        else if (Math.random() < dt * 18) M.bit(12, x, 1, z, '#ffffff', { s: 0.22, s1: 0, life: 0.25, glow: 1 });
+        return;
+      }
       switch (e.k) {
+        case 'cut':
+        case 'knock':
+        case 'reckon':
+          return;
+        case 'snipe':
+          // the farther it has flown, the harder it lands
+          g.position.y = 0.95;
+          g.rotation.y = along;
+          g.spin.rotation.z += dt * 14;
+          g.scale.setScalar(0.7 + 0.8 * e.w);
+          for (let i = 0; i < 2; i++)
+            M.bit(
+              12,
+              x - e.vx * 0.012 * i,
+              0.95,
+              z - e.vy * 0.012 * i,
+              i || e.w < 0.7 ? s.look[e.i].color || '#ffffff' : '#ffb81a',
+              { s: 0.24 + 0.4 * e.w, s1: 0.05, life: 0.16 + 0.2 * e.w, glow: 1, a: 0.8 },
+            );
+          break;
+        case 'flip':
+        case 'converge':
+        case 'swap':
+          g.position.y = 0.95;
+          g.rotation.y = along;
+          g.spin.rotation.z += dt * (e.k === 'swap' ? 16 : 9);
+          break;
+        case 'streak':
+          g.position.y = 0.9;
+          g.rotation.y = along;
+          g.spin.rotation.x += dt * 9;
+          break;
+        case 'reclaim':
+          if (!e.on) {
+            g.position.y = 0.9;
+            g.rotation.y = along;
+            g.spin.rotation.set(0, 0, g.spin.rotation.z + dt * 10);
+          } else {
+            const w = clamp(1 - (e.next - e.age) / 0.36, 0, 1);
+            if (g.was === undefined) g.was = g.rotation.y;
+            g.position.y = 0.42 + Math.sin(w * Math.PI) * 1.1 + (w < 1 ? 0.5 * (1 - w) : 0);
+            g.rotation.y = g.was;
+            g.spin.rotation.set(w < 1 ? e.age * 20 : 1.12, 0, 0);
+            g.scale.setScalar(e.life - e.age < 1.2 && Math.floor(time * 9) % 2 ? 0.8 : 1);
+            if (w === 1 && Math.random() < dt * 9)
+              M.bit(12, x + Math.random() * 0.8 - 0.4, 0.2, z + Math.random() * 0.8 - 0.4, '#ffffff', {
+                vy: 2.2,
+                s: 0.2,
+                s1: 0,
+                life: 0.6,
+                glow: 1,
+              });
+          }
+          g.disc.visible = e.on && e.age > e.next;
+          g.disc.rotation.z += dt * 3;
+          return;
+        case 'cross': {
+          const h = Math.min(1, e.age / e.life);
+          g.position.y = 0.8 + Math.sin(h * Math.PI) * 2.4;
+          g.spin.rotation.x += dt * 8;
+          g.spin.rotation.z += dt * 5;
+          break;
+        }
+        case 'mine': {
+          const h = Math.min(1, e.age / 0.34),
+            left = e.life - e.age;
+          g.position.y = e.on ? 0 : 0.3 + Math.sin(h * Math.PI) * 1.8;
+          g.spin.rotation.x = e.on ? 0 : e.age * 16;
+          g.scale.setScalar(1);
+          g.spin.scale.setScalar(e.on ? 1 + Math.max(0, Math.sin(time * (left < 1 ? 26 : 7) + e.id)) * 0.16 : 1);
+          g.disc.visible = !!e.on;
+          g.disc.material.opacity = 0.35 + 0.25 * Math.sin(time * 6);
+          if (e.on) return;
+          break;
+        }
+        case 'swell':
+          g.position.y = Math.max(0.6, e.r * 0.92);
+          g.scale.set(e.r * (1 + Math.sin(time * 9) * 0.05), e.r * (1 - Math.sin(time * 9) * 0.05), e.r);
+          g.spin.rotation.y += dt * 2;
+          break;
+        case 'cocoon':
+          if (e.on) {
+            if (!g.at) {
+              g.at = e.age;
+              g.spin.visible = false;
+              g.arm.visible = true;
+            }
+            const k = Math.min(1, (e.age - g.at) * 6),
+              left = Math.max(0, e.life - e.age);
+            g.scale.setScalar(1);
+            g.position.y = 1.55;
+            g.rotation.y += dt * (left < 0.5 ? 9 : 1.2);
+            g.arm.scale.setScalar(2.05 * k * (1 + Math.sin(time * (left < 0.5 ? 50 : 8)) * (left < 0.5 ? 0.04 : 0.015)));
+            return;
+          }
+          g.position.y = 0.95;
+          g.rotation.y = along;
+          g.spin.rotation.z += dt * 9;
+          break;
+        case 'train': {
+          g.position.y = 0;
+          g.scale.setScalar(1);
+          g.rotation.y = Math.atan2(Math.cos(e.w), Math.sin(e.w));
+          g.spin.visible = !!e.on;
+          g.disc.visible = !e.on;
+          g.disc.material.opacity = 0.28 + 0.2 * Math.sin(time * 22);
+          if (!e.on) return;
+          g.spin.children.forEach((o, i) => {
+            if (o.y0 === undefined) o.y0 = o.position.y;
+            o.position.y = o.y0 + Math.abs(Math.sin(time * 16 - i * 1.1)) * 0.22;
+            o.rotation.z = Math.sin(time * 13 + i * 2) * 0.05;
+          });
+          this.shake = Math.max(this.shake, 0.1);
+          this.burst(x - e.vx * 0.12, 0.15, z - e.vy * 0.12, 2, ['#7d86a6', '#cfd6ea', '#4a5170'], {
+            v: 3,
+            up: 4,
+            size: 0.24,
+            life: 0.6,
+          });
+          if (el) M.trail(el, x - e.vx * 0.1, 0.8, z - e.vy * 0.1, dt, 60, e.r);
+          return;
+        }
+        case 'pillar': {
+          const on = e.age > 0.45,
+            k = on ? Math.min(1, (e.age - 0.45) * 8) * Math.min(1, Math.max(0.02, (e.life - e.age) * 5)) : 0.05,
+            w = e.r * k * (1 + Math.sin(time * 41) * 0.05);
+          g.scale.setScalar(1);
+          g.position.y = 0;
+          g.spin.scale.set(Math.max(0.02, w), 1, Math.max(0.02, w));
+          g.spin.rotation.y += dt * 4;
+          g.disc.scale.setScalar(e.r);
+          g.disc.rotation.z += dt * 2;
+          if (!on) return;
+          this.shake = Math.max(this.shake, 0.07);
+          if (Math.random() < dt * 50) {
+            const a = Math.random() * 6.28;
+            M.bit(
+              14,
+              x + Math.cos(a) * e.r,
+              Math.random() * 3,
+              z + Math.sin(a) * e.r,
+              Math.random() < 0.4 ? '#ffffff' : s.look[e.i].color || '#ffffff',
+              { vy: 7, s: 0.7, s1: 0.1, r: 0, life: 0.35, glow: 1 },
+            );
+          }
+          if (el) M.trail(el, x + (Math.random() - 0.5) * e.r, 0.3, z + (Math.random() - 0.5) * e.r, dt, 34, 0.4);
+          this.flare(x, 1.5, z, '#ffffff', 14);
+          return;
+        }
+        case 'rift': {
+          const y = 1.75 + (e.n % 3) * 0.55 + Math.floor(e.n / 8) * 0.95 + Math.sin(time * 3 + e.n) * 0.05,
+            c = e.on ? Math.max(0.02, (e.life - e.age) / 0.35) : open;
+          g.position.y = y;
+          g.scale.setScalar(1);
+          g.tear.rotation.y = face;
+          g.tear.scale.set(Math.max(0.02, c), 0.6 + 0.4 * c, 1);
+          g.spin.visible = !e.on;
+          const l = Math.min(1, e.age / 0.3),
+            out = l * 0.95 + Math.max(0, 1 - (e.next - e.age) / 0.12) * 0.5;
+          g.spin.rotation.set(Math.atan2(y - 1, 6), Math.atan2(e.sx, e.sy), 0, 'YXZ');
+          g.spin.position.set(e.sx * (out - 0.2), 0, e.sy * (out - 0.2));
+          g.spin.scale.setScalar(Math.max(0.05, l));
+          return;
+        }
+        case 'siege': {
+          const w = Math.min(1, e.age / e.a.warm);
+          g.scale.setScalar(1);
+          g.position.y = e.on ? 1.2 : 2.2 - w * 0.5 + (e.n < e.a.ring ? 0 : 1.3) + Math.sin(time * 5 + e.n) * 0.05;
+          g.spin.rotation.set(e.on ? 0 : 0.28, Math.atan2(-Math.cos(e.w), -Math.sin(e.w)), 0, 'YXZ');
+          g.spin.scale.setScalar(Math.max(0.05, open));
+          g.tear.visible = !e.on;
+          g.tear.position.set(Math.cos(e.w) * 0.6, 0, Math.sin(e.w) * 0.6);
+          g.tear.rotation.y = face;
+          g.tear.scale.set(open, open, 1);
+          if (el) M.trail(el, x, g.position.y, z, dt, e.on ? 30 : 7);
+          return;
+        }
+        case 'gate':
+        case 'door': {
+          const k = Math.min(open, Math.max(0.02, (e.life - e.age) * 5));
+          g.position.y = 0;
+          g.scale.setScalar(1);
+          g.tear.rotation.y = face;
+          g.tear.scale.set(k * (e.on ? 1.25 : 1) * (1 + Math.sin(time * 7) * 0.03), k, 1);
+          if (e.k === 'door') {
+            if (g.n !== e.n) {
+              if (g.n !== undefined) g.lunge = 0.26;
+              g.n = e.n;
+              g.to = [e.sx, e.sy];
+            }
+            g.lunge = Math.max(0, (g.lunge || 0) - dt);
+            g.spin.visible = g.lunge > 0;
+            if (g.lunge > 0) {
+              const q = Math.sin((1 - g.lunge / 0.26) * Math.PI) * 1.5;
+              g.spin.position.set(g.to[0] * (q - 0.4), 1.2, g.to[1] * (q - 0.4));
+              g.spin.rotation.y = Math.atan2(g.to[0], g.to[1]);
+              if (el) M.trail(el, x + g.to[0] * q, 1.2, z + g.to[1] * q, dt, 50);
+            }
+          }
+          if (Math.random() < dt * 5)
+            M.bit(13, x + (Math.random() - 0.5), 1.4, z + 0.1, '#f4ead2', {
+              vx: Math.random() - 0.5,
+              vy: 1,
+              g: 2,
+              s: 0.16,
+              w: 5,
+              life: 0.9,
+              glow: 0,
+            });
+          return;
+        }
+        case 'clone': {
+          const go = e.age >= e.next;
+          g.position.y = go ? 0.12 : 0;
+          g.scale.setScalar(e.on ? Math.max(0.05, (e.life - e.age) / 0.22) : open);
+          g.rotation.y = go ? along : Math.atan2(f.B.x - x, f.B.y - z);
+          g.spin.rotation.x = go ? 0.5 : 0;
+          if (go) {
+            if (el) M.trail(el, x, 0.8, z, dt, 30, 0.3);
+            else
+              M.bit(14, x, 0.9, z, s.look[e.i].color || '#bfe0ff', { s: 0.7, s1: 0.2, r: 1.57, life: 0.16, glow: 0.8, a: 0.6 });
+          }
+          return;
+        }
+        case 'giant': {
+          const a = e.a,
+            t = e.on ? clamp(1 - (e.next - e.age) / a.fall, 0, 1) : 1,
+            up = Math.min(1, e.age * 3.2) * Math.min(1, Math.max(0.02, (e.life - e.age) * 4)),
+            rest = e.on ? 0 : Math.min(1, (e.age - (g.hitAt || -9)) * 3);
+          if (e.on) g.hitAt = e.next;
+          g.scale.setScalar(1);
+          g.position.y = 0;
+          g.disc.material.opacity = 0.3 * up;
+          const tx = e.tx - x,
+            tz = e.ty - z,
+            fall = t * t;
+          if (g.whole) {
+            const k = e.on ? t : 1 - rest,
+              h = e.on ? Math.sin(Math.min(1, t * 1.02) * Math.PI) * 3.4 : 0;
+            g.spin.position.set(tx * k * (e.n || e.on ? 1 : 0), h, tz * k * (e.n || e.on ? 1 : 0));
+            g.spin.scale.set(1, up, 1);
+            g.spin.rotation.y = g.turn0;
+          } else {
+            g.spin.position.y = -0.9 + Math.sin(time * 2) * 0.06 - (1 - up) * 3;
+            g.spin.rotation.set(e.on ? fall * 0.32 : 0.32 * (1 - rest), g.turn0, 0, 'YXZ');
+            const c = Math.cos(g.turn0),
+              n = Math.sin(g.turn0),
+              hx = 2 * c + 0.7 * n,
+              hz = -2 * n + 0.7 * c,
+              k = e.on ? fall : e.n ? 1 - rest : 0;
+            g.arm.position.set(lerp(hx, tx, k), lerp(5.3, 1.1, k) + (1 - up) * -3, lerp(hz, tz, k));
+            g.arm.rotation.set(lerp(-1.75, 1.25, k), g.turn0, 0, 'YXZ');
+            g.arm.scale.setScalar(Math.max(0.02, up));
+          }
+          if (el) M.trail(el, x + (Math.random() - 0.5) * 2, 1 + Math.random() * 4, z, dt, 24, 0.6);
+          return;
+        }
+        case 'spike':
+          g.scale.setScalar(1);
+          g.position.y = 0;
+          g.disc.visible = !e.on;
+          g.disc.material.opacity = 0.25 + 0.5 * Math.min(1, e.age / Math.max(0.05, e.next));
+          if (g.spin) {
+            const k = e.on ? 1 - (e.life - e.age) / 0.6 : 0;
+            g.spin.visible = e.on;
+            g.spin.scale.setScalar(Math.max(0.02, k < 0.15 ? k / 0.15 : k > 0.75 ? (1 - k) * 4 : 1));
+          }
+          return;
+        case 'hole': {
+          const k = Math.min(1, e.age * 4),
+            last = clamp((e.life - e.age) * 5, 0, 1);
+          g.position.y = 0;
+          g.scale.setScalar(1);
+          g.spin.position.y = 1.2;
+          g.spin.scale.setScalar(Math.max(0.05, k * (0.25 + 0.75 * last) * (1 + Math.sin(time * 26) * 0.03)));
+          g.spin.rotation.y -= dt * (7 + 10 * (1 - last));
+          g.disc.rotation.z += dt * 4;
+          if (Math.random() < dt * 34) {
+            const a = Math.random() * 6.28,
+              q = e.r * (1.8 + Math.random());
+            M.bit(
+              Math.random() < 0.5 ? 13 : 12,
+              x + Math.cos(a) * q,
+              0.4 + Math.random() * 2,
+              z + Math.sin(a) * q,
+              Math.random() < 0.5 ? '#f4ead2' : '#8a5bff',
+              {
+                vx: -Math.cos(a) * q * 2.4 - Math.sin(a) * 3,
+                vz: -Math.sin(a) * q * 2.4 + Math.cos(a) * 3,
+                s: 0.2,
+                s1: 0.1,
+                w: 8,
+                life: 0.4,
+                glow: 0.4,
+              },
+            );
+          }
+          if (el) M.trail(el, x + (Math.random() - 0.5) * e.r * 2, 1.2, z + (Math.random() - 0.5) * e.r * 2, dt, 22, 0.4);
+          return;
+        }
         case 'shot':
         case 'split':
           g.position.y = 0.85;
@@ -1238,8 +1857,8 @@
           const h = Math.min(1, e.age / e.life);
           g.scale.setScalar(1);
           g.spin.position.y = 1 + 8 * (1 - h * h * h);
-          g.disc.material.opacity = 0.4;
-          g.disc.scale.setScalar(0.4 + 0.6 * h);
+          g.disc.material.opacity = e.read ? 0.55 : 0.4;
+          g.disc.scale.setScalar(e.read ? Math.min(1, 0.5 + 2 * h) : 0.4 + 0.6 * h);
           break;
         }
         case 'orb':
@@ -1251,7 +1870,19 @@
           s: 0.18,
           sag: e.on ? 0 : 0.2,
         });
-      const c = toneOf(e.a);
+      const wide = e.k === 'zone' || e.k === 'tornado' || e.k === 'cloud' || e.k === 'patch';
+      if (el && e.k !== 'ripple') {
+        const w = wide ? e.r * 0.8 : 0.12;
+        M.trail(
+          el,
+          x + (Math.random() - 0.5) * w * 2,
+          e.k === 'cloud' ? 3.8 : wide ? 0.25 : g.position.y + (g.spin ? g.spin.position.y : 0),
+          z + (Math.random() - 0.5) * w * 2,
+          dt,
+          wide ? 20 : 16,
+        );
+      }
+      const c = el ? null : toneOf(e.a);
       if (c && e.k !== 'patch' && Math.random() < dt * (e.k === 'zone' || e.k === 'tornado' ? 14 : 9)) {
         const w = e.k === 'zone' || e.k === 'tornado' ? e.r : 0.25;
         this.burst(x + (Math.random() - 0.5) * w * 1.6, g.position.y + 0.2, z + (Math.random() - 0.5) * w * 1.6, 1, [c], {
@@ -1262,9 +1893,65 @@
         });
       }
     }
+    // The faint shape of a hidden smith, and the one left behind to come back to. Each is there only while its colour is given.
+    ghosts(hid, back) {
+      if (!hid !== !this.shade) {
+        if (this.shade) this.scene.remove(this.shade);
+        this.shade = null;
+        if (hid) {
+          this.shade = this.magic.twin(hid);
+          this.shade.scale.setScalar(1.22);
+          this.shade.castShadow = false;
+          this.scene.add(this.shade);
+        }
+      }
+      if (!back !== !this.mark) {
+        if (this.mark) this.scene.remove(this.mark);
+        this.mark = null;
+        if (back) {
+          const g = (this.mark = new T.Group()),
+            ring = new T.Mesh(new T.PlaneGeometry(2, 2), light(PIC.halo(), bright(back, 2))),
+            m = this.magic.twin(back);
+          ring.rotation.x = -Math.PI / 2;
+          ring.position.y = 0.05;
+          m.scale.setScalar(1.22);
+          m.material.opacity = 0.4;
+          g.add(ring, m);
+          this.scene.add(g);
+        }
+      }
+    }
+    // Where the boss expects the smith to run: a golden shape goes there first.
+    foresee(ev, f) {
+      if (this.fore) this.scene.remove(this.fore.g);
+      const g = this.magic.twin(SURE);
+      g.scale.setScalar(1.22);
+      g.castShadow = false;
+      this.scene.add(g);
+      this.fore = { g, at: ev.at, T: ev.T, from: f.t };
+    }
+    runner(now) {
+      const o = this.fore;
+      if (!o) return;
+      const t = now - o.from, // by the clock of the fight, like the stamps
+        q = Math.min(1, t / (o.T * 0.7)) * (o.at.length - 1),
+        i = Math.min(o.at.length - 2, Math.floor(q)),
+        [a, b] = [o.at[i], o.at[i + 1]],
+        k = q - i;
+      o.g.position.set(lerp(a[0], b[0], k), 0.02, lerp(a[1], b[1], k));
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) > 0.1) o.g.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]);
+      o.g.material.opacity = 0.6 * (1 - Math.max(0, t / o.T - 0.6) / 0.4);
+      if (t < o.T) return;
+      this.scene.remove(o.g);
+      this.fore = null;
+    }
     clearThings() {
+      if (this.fore) this.scene.remove(this.fore.g);
+      this.fore = null;
       for (const g of this.things.values()) this.scene.remove(g);
       this.things.clear();
+      this.magic.clear();
+      this.ghosts(null, null);
       this.lash = null;
       this.died = false;
       this.hurt = 0;
@@ -1276,12 +1963,38 @@
         P = f.P,
         tint = look ? look.color : BLUE,
         sp = [tint, '#ffffff', BLUE],
-        up = (n, c, o) => this.burst(ev.x, 1.2, ev.y, n, c, o);
+        up = (n, c, o) => this.burst(ev.x, 1.2, ev.y, n, c, o),
+        M = this.magic,
+        scraps = (x, y, z, n, v = 4) => {
+          for (let i = 0; i < n; i++) {
+            const a = Math.random() * 6.28,
+              q = v * (0.3 + Math.random() * 0.7);
+            M.bit(13, x, y, z, i % 4 ? '#f4ead2' : '#1a1030', {
+              vx: Math.cos(a) * q,
+              vz: Math.sin(a) * q,
+              vy: 2 + Math.random() * 4,
+              g: 9,
+              drag: 1.5,
+              s: 0.16 + Math.random() * 0.2,
+              s1: 0.8,
+              w: Math.random() * 14 - 7,
+              life: 0.5 + Math.random() * 0.6,
+              glow: 0,
+            });
+          }
+        };
       switch (ev.k) {
         case 'fire': {
           this.hero.act = 1;
           const a = ev.a,
-            d = Math.atan2(-ev.fy, ev.fx);
+            d = Math.atan2(-ev.fy, ev.fx),
+            el = Magic.main(a);
+          if (el) {
+            if (ev.form === 'swing' || ev.form === 'thrust' || ev.form === 'whip')
+              M.sweep(el, ev.x, ev.y, d, a.range + 0.4, ev.form === 'swing' ? Math.min(a.arc, 1.5) : 0.2);
+            else if (ev.form === 'pulse') M.boom(el, ev.x, ev.y, a.range);
+            else M.puff(el, ev.x + ev.fx * 0.6, 0.9, ev.y + ev.fy * 0.6, 5, { v: 2, up: 2, dx: ev.fx * 3, dz: ev.fy * 3 });
+          }
           if (ev.form === 'swing') this.slash(ev.x, ev.y, d, a.range + 0.5, Math.min(a.arc, 1.5), tint);
           else if (ev.form === 'thrust') this.slash(ev.x, ev.y, d, a.range + 0.7, 0.12 + a.wide * 0.25, tint);
           else if (ev.form === 'pulse') {
@@ -1297,6 +2010,25 @@
             this.wave(ev.x, ev.y, 1.5, tint, 0.5);
             this.burst(ev.x, 0.4, ev.y, 14, [tint, '#ffffff'], { v: 1.5, up: 7 });
           } else if (ev.form === 'trail') this.burst(ev.x, 0.1, ev.y, 10, sp, { v: 3 });
+          else if (ev.form === 'knock') this.slash(ev.x, ev.y, d, a.range + 0.8, 1.2, tint);
+          else if (ev.form === 'windmill' || ev.form === 'hops') {
+            this.wave(ev.x, ev.y, 1.6, tint, 0.35);
+            this.burst(ev.x, 0.2, ev.y, 12, sp, { v: 4, up: 4 });
+          } else if (ev.form === 'latch' || ev.form === 'pinball')
+            this.burst(ev.x, 0.3, ev.y, 12, sp, { v: 3, dx: -ev.fx * 6, dz: -ev.fy * 6, up: 3 });
+          else if (ev.form === 'scatter')
+            this.burst(ev.x + ev.fx * 0.7, 0.9, ev.y + ev.fy * 0.7, 12, ['#ffffff', tint], {
+              v: 3,
+              dx: ev.fx * 9,
+              dz: ev.fy * 9,
+              up: 2,
+              size: 0.13,
+              life: 0.4,
+            });
+          else if (ev.form === 'snipe') {
+            this.wave(ev.x, ev.y, 1, '#ffffff', 0.22);
+            this.burst(ev.x, 0.9, ev.y, 8, sp, { v: 2, dx: -ev.fx * 5, dz: -ev.fy * 5, up: 2 });
+          }
           break;
         }
         case 'hit': {
@@ -1314,10 +2046,13 @@
             ink: true,
             size: 0.1 + p * 0.1,
           });
-          if (k.length)
+          const els = [...new Set(k.map(q => Magic.OF[q]).filter(Boolean))].slice(0, 2),
+            odd = k.filter(q => !Magic.OF[q]);
+          for (const q of els) M.hit(q, ev.x, ev.y, els.length > 1 ? p * 0.7 : p, ev.tick);
+          if (odd.length)
             up(
               ev.tick ? 2 : 6,
-              k.map(q => TONE[q]),
+              odd.map(q => TONE[q]),
               { v: 3, up: 5, size: 0.15 },
             );
           if (Math.random() < 0.15 + p * 0.7)
@@ -1328,11 +2063,15 @@
           up(9, ['#ffd27a', '#ffffff'], { v: 7 });
           break;
         case 'boom': {
-          const big = ev.form === 'drop' || ev.form === 'grow' || ev.form === 'leap';
+          const big = ['drop', 'grow', 'leap', 'swell', 'cocoon', 'recall', 'burrow', 'hops', 'mine'].includes(ev.form);
+          if (ev.form === 'burrow' || ev.form === 'hops') this.crack(ev.x, ev.y, ev.r * 0.8);
+          if (ev.form === 'burrow') M.puff('earth', ev.x, 0.2, ev.y, 14, { v: 5, up: 9, size: 1.2 });
+          if (ev.form === 'cocoon') scraps(ev.x, 1.6, ev.y, 18, 9);
           this.wave(ev.x, ev.y, ev.r, tint, 0.45);
           this.star(ev.x, 0.8, ev.y, ev.r * 1.9, tint);
           this.flare(ev.x, 1.5, ev.y, tint, 14 + ev.r * 8);
           this.burst(ev.x, 0.4, ev.y, 8 + Math.round(ev.r * 6), sp, { v: 4 + ev.r * 1.6, up: 6 });
+          if (Magic.main(look)) M.boom(Magic.main(look), ev.x, ev.y, ev.r);
           if (big) this.shake = Math.max(this.shake, 0.12 + ev.r * 0.07);
           break;
         }
@@ -1378,6 +2117,7 @@
           this.burst(ev.x, 0.5, ev.y, 8, ['#ffb81a', '#ffffff'], { v: 2.5, up: 6 });
           break;
         case 'special':
+          if (Magic.main(look)) M.boom(Magic.main(look), ev.x, ev.y, 2.4);
           this.flare(ev.x, 2.5, ev.y, tint, 60);
           this.stage.pulse = 1;
           this.lens.flash = 0.35;
@@ -1390,13 +2130,48 @@
         case 'combo': {
           this.stage.pulse = Math.max(this.stage.pulse, 0.6);
           const c = [
-            ['#ffd23e', '#3aa0ff'],
-            ['#a9e2ff', '#3aa0ff'],
-            ['#ffffff', '#ff7a1a'],
-            ['#a9e2ff', '#ffffff'],
-            ['#9a4fe0', '#ff7a1a'],
-            [RED, '#ffffff'],
-          ][ev.n];
+              ['#ffd23e', '#3aa0ff'],
+              ['#a9e2ff', '#3aa0ff'],
+              ['#ffffff', '#ff7a1a'],
+              ['#a9e2ff', '#ffffff'],
+              ['#9a4fe0', '#ff7a1a'],
+              [RED, '#ffffff'],
+              ['#ff7a1a', '#6fd66a'],
+              ['#ff9ad0', '#6fd66a'],
+              ['#7d5a3a', '#3aa0ff'],
+              ['#ffffff', '#7a35c8'],
+              ['#ff7a1a', '#c8fff0'],
+            ][ev.n] || ['#ffffff', '#ffd23e'],
+            two =
+              [
+                ['bolt', 'water'],
+                ['ice', 'water'],
+                ['water', 'fire'],
+                ['ice', 'ice'],
+                ['dark', 'fire'],
+                [],
+                ['fire', 'grass'],
+                ['grass', 'water'],
+                ['earth', 'water'],
+                ['light', 'dark'],
+                ['fire', 'wind'],
+              ][ev.n] || [];
+          for (const q of two) M.boom(q, ev.x, ev.y, 1.9);
+          if (ev.n === 7)
+            for (let i = 0; i < 26; i++)
+              M.bit(9, ev.x, 1, ev.y, ['#ff9ad0', '#ffd0e8', '#ffffff'][i % 3], {
+                vx: Math.random() * 8 - 4,
+                vz: Math.random() * 8 - 4,
+                vy: 3 + Math.random() * 5,
+                g: 4,
+                drag: 1.5,
+                s: 0.34,
+                s1: 0.8,
+                w: 5,
+                sway: 3,
+                life: 1.4,
+                glow: 0.2,
+              });
           this.wave(ev.x, ev.y, 2.6, c[0], 0.5);
           this.star(ev.x, 1.5, ev.y, 5, c[0]);
           this.flare(ev.x, 2, ev.y, c[0], 40);
@@ -1434,9 +2209,19 @@
           this.shake = Math.max(this.shake, 0.25);
           break;
         case 'stamp':
-          this.wave(ev.x, ev.y, ev.r + 0.4, RED, 0.35);
+          this.wave(ev.x, ev.y, ev.r + 0.4, ev.read ? SURE : RED, 0.35);
           this.shake = Math.max(this.shake, 0.25);
-          this.burst(ev.x, 0.2, ev.y, 12, [RED, '#ffb45a', '#7d86a6'], { v: 6, up: 5 });
+          this.burst(ev.x, 0.2, ev.y, 12, [ev.read ? SURE : RED, '#ffb45a', '#7d86a6'], { v: 6, up: 5 });
+          break;
+        case 'cover':
+          this.foresee(ev, f);
+          break;
+        case 'fooled':
+          this.wave(ev.x, ev.y, 2.6, SURE, 0.6);
+          this.star(ev.x, 2, ev.y, 5, SURE);
+          this.burst(ev.x, 2.2, ev.y, 26, [SURE, '#ffffff'], { v: 6, up: 6 });
+          scraps(ev.x, 2, ev.y, 8, 4);
+          this.shake = Math.max(this.shake, 0.3);
           break;
         case 'ouch':
           this.shake = ev.soft ? 0.2 : 0.42;
@@ -1467,8 +2252,319 @@
         case 'heal':
           this.burst(P.x, 0.8, P.y, 5, ['#ffffff', '#6fd69a'], { v: 1.5, up: 5 });
           break;
+        case 'rift':
+          scraps(ev.x, 2, ev.y, 5);
+          this.star(ev.x, 2, ev.y, 1.6, tint);
+          break;
+        case 'stab':
+          this.shake = Math.max(this.shake, 0.22);
+          this.wave(ev.x, ev.y, 3.2, tint, 0.3);
+          break;
+        case 'door':
+          scraps(ev.x, 1.4, ev.y, 5, 3);
+          break;
+        case 'punch':
+          this.star(ev.x + ev.ux * 0.8, 1.2, ev.y + ev.uy * 0.8, 2.2, tint);
+          this.shake = Math.max(this.shake, 0.14);
+          scraps(ev.x, 1.2, ev.y, 6);
+          break;
+        case 'swallow':
+          scraps(ev.x, 1.2, ev.y, 7);
+          this.wave(ev.x, ev.y, 1.2, '#8a5bff', 0.3);
+          this.wave(ev.tx, ev.ty, 1.2, '#8a5bff', 0.3);
+          break;
+        case 'slice':
+          M.cut(ev.x, 1.3, ev.y, 3.4, (Math.random() < 0.5 ? 0.5 : -0.5) + Math.random() * 0.4 - 0.2, 0.22, '#ffffff');
+          break;
+        case 'cut':
+          M.cut(
+            ev.x + Math.random() - 0.5,
+            1.2 + Math.random() * 1.2,
+            ev.y,
+            4.2,
+            ev.n * 2.3 + Math.random(),
+            0.34,
+            ev.n % 2 ? '#ffffff' : tint,
+          );
+          this.shake = Math.max(this.shake, 0.12);
+          break;
+        case 'draw': {
+          const dx = ev.tx - ev.x,
+            dy = ev.ty - ev.y,
+            l = Math.hypot(dx, dy) || 1;
+          for (let i = 0; i < 14; i++)
+            M.bit(14, ev.x + (dx * i) / 13, 0.9 + Math.random() * 0.3, ev.y + (dy * i) / 13, i % 3 ? '#ffffff' : tint, {
+              s: 0.8,
+              s1: 0.1,
+              r: 1.57 - Math.atan2(dy, dx) * 0,
+              life: 0.18 + i * 0.012,
+              glow: 1,
+            });
+          this.slash(ev.tx, ev.ty, Math.atan2(-dy / l, dx / l), 2.4, 1.3, '#ffffff');
+          this.wave(ev.tx, ev.ty, 1.5, '#ffffff', 0.25);
+          break;
+        }
+        case 'quake':
+          this.crack(ev.x, ev.y, ev.r);
+          this.wave(ev.x, ev.y, ev.r + 0.8, tint, 0.45);
+          this.shake = Math.max(this.shake, 0.55);
+          this.stage.pulse = Math.max(this.stage.pulse, 0.7);
+          M.puff('earth', ev.x, 0.2, ev.y, 18, { v: 7, up: 9, wide: ev.r * 0.5, size: 1.3 });
+          break;
+        case 'spike': {
+          const el = Magic.main(look) || '';
+          if (el === 'ice' || el === 'earth' || el === 'grass' || el === 'dark') M.sprout(el, ev.x, ev.y, ev.r, 1.1);
+          else {
+            if (el) M.sprout(el, ev.x, ev.y, ev.r, 1.1);
+            if (!look || !look.shot || !look.shot.length)
+              for (let i = 0; i < 5; i++) {
+                const a = i * 1.257 + Math.random();
+                M.rod(
+                  ev.x + (i ? Math.cos(a) * ev.r * 0.55 : 0),
+                  ev.y + (i ? Math.sin(a) * ev.r * 0.55 : 0),
+                  i ? 0.8 + Math.random() * 0.6 : 1.7,
+                  0.4,
+                  i % 2 ? '#ffffff' : tint,
+                  { tx: i ? Math.cos(a) * 0.4 : 0, tz: i ? Math.sin(a) * 0.4 : 0, wait: Math.random() * 0.05 },
+                );
+              }
+          }
+          this.shake = Math.max(this.shake, 0.1);
+          this.burst(ev.x, 0.2, ev.y, 5, ['#7d86a6', '#4a5170', tint], { v: 4, up: 5 });
+          break;
+        }
+        case 'crush':
+          this.lens.flash = Math.max(this.lens.flash, 0.25);
+          this.wave(ev.x, ev.y, ev.r + 1, '#8a5bff', 0.4);
+          this.star(ev.x, 1.2, ev.y, 6, '#ffffff');
+          this.shake = Math.max(this.shake, 0.45);
+          scraps(ev.x, 1.2, ev.y, 22, 9);
+          M.puff('dark', ev.x, 1.2, ev.y, 14, { v: 7, up: 4, size: 1.3 });
+          break;
+        case 'realm': {
+          const w = (this.words || '').replace(/\s/g, ''),
+            c = tint;
+          M.paint(c, w || '領域', [...(ev.ch || w || '域')][0]);
+          this.lens.flash = 0.5;
+          this.shake = Math.max(this.shake, 0.4);
+          this.stage.pulse = 1.2;
+          this.wave(ev.x, ev.y, R, '#ffffff', 0.7);
+          scraps(ev.x, 1, ev.y, 26, 10);
+          break;
+        }
+        case 'unrealm':
+          for (let i = 0; i < 24; i++) scraps(Math.cos(i) * (1 + (i % 6)), 1.5, Math.sin(i) * (1 + (i % 6)), 1, 2);
+          break;
+        case 'morph':
+          this.lens.flash = 0.45;
+          this.stage.pulse = 1;
+          this.shake = Math.max(this.shake, 0.35);
+          M.shaft(ev.x, ev.y, 1.1, 8, tint, 0.8);
+          this.wave(ev.x, ev.y, 3.4, tint, 0.5);
+          M.puff(Magic.main(look) || 'light', ev.x, 0.4, ev.y, 26, { v: 5, up: 8, size: 1.4 });
+          break;
+        case 'unmorph':
+          this.burst(ev.x, 0.8, ev.y, 18, [tint, '#ffffff'], { v: 4, up: 4 });
+          break;
+        case 'halt':
+          this.lens.flash = 0.4;
+          this.wave(ev.x, ev.y, R, '#ffffff', 0.5);
+          this.wave(ev.x, ev.y, R * 0.6, tint, 0.7);
+          break;
+        case 'resume': {
+          const n = Math.min(12, 3 + Math.round(ev.v / 9));
+          for (let i = 0; i < n; i++)
+            M.cut(
+              ev.x + Math.random() * 1.6 - 0.8,
+              0.8 + Math.random() * 2,
+              ev.y,
+              3.6,
+              Math.random() * 6.28,
+              0.4 + Math.random() * 0.2,
+              i % 3 ? '#ffffff' : tint,
+            );
+          this.lens.flash = 0.3;
+          this.shake = Math.max(this.shake, 0.5);
+          this.star(ev.x, 1.6, ev.y, 7, '#ffffff');
+          break;
+        }
+        case 'gather':
+          this.wave(ev.x, ev.y, 2.6, tint, 0.5);
+          break;
+        case 'blaze':
+          this.shake = Math.max(this.shake, 0.45);
+          this.lens.flash = Math.max(this.lens.flash, 0.3);
+          this.wave(ev.x, ev.y, 2.4, '#ffffff', 0.35);
+          this.stage.pulse = Math.max(this.stage.pulse, 0.8);
+          break;
+        case 'haunt':
+          M.puff('dark', ev.x, 1.4, ev.y, 16, { v: 3.5, up: 3, size: 1.3, tall: 1 });
+          M.sprout('dark', ev.x, ev.y, 1, 1.2);
+          break;
+        case 'lead':
+          if (ev.n === 3) {
+            this.wave(P.x, P.y, 1.6, '#ffb81a', 0.4);
+            this.burst(P.x, 0.6, P.y, 12, ['#ffb81a', '#ffffff'], { v: 2.5, up: 6 });
+          }
+          break;
+        case 'pick':
+          this.wave(ev.x, ev.y, 1.1, '#ffffff', 0.25);
+          this.burst(ev.x, 0.5, ev.y, 8, sp, { v: 2, up: 5 });
+          break;
+        case 'cross':
+          for (let k = 0; k < 4; k++) {
+            const a = ev.an + (k * Math.PI) / 2;
+            this.slash(ev.x, ev.y, -a, ev.r + 0.4, 0.14, k % 2 ? '#ffffff' : tint);
+            for (let i = 1; i < 6; i++)
+              M.bit(12, ev.x + Math.cos(a) * ev.r * (i / 5), 0.5, ev.y + Math.sin(a) * ev.r * (i / 5), i % 2 ? tint : '#ffffff', {
+                vy: 2 + Math.random() * 2,
+                vx: Math.cos(a) * 3,
+                vz: Math.sin(a) * 3,
+                s: 0.55,
+                s1: 0,
+                life: 0.4,
+                glow: 1,
+              });
+            if (Magic.main(look))
+              M.boom(Magic.main(look), ev.x + Math.cos(a) * ev.r * 0.6, ev.y + Math.sin(a) * ev.r * 0.6, ev.w);
+          }
+          this.star(ev.x, 0.9, ev.y, 3.4, tint);
+          this.flare(ev.x, 1.4, ev.y, tint, 26);
+          this.shake = Math.max(this.shake, 0.2);
+          break;
+        case 'flip': {
+          const c = ev.up ? '#ffb81a' : tint;
+          if (ev.near) {
+            this.slash(ev.x, ev.y, Math.atan2(-ev.fy, ev.fx), ev.r + 0.6, 1.2, c);
+            if (ev.up) this.slash(ev.x, ev.y, Math.atan2(-ev.fy, ev.fx), ev.r + 0.2, 1.4, '#ffffff');
+            if (Magic.main(look)) M.sweep(Magic.main(look), ev.x, ev.y, Math.atan2(-ev.fy, ev.fx), ev.r + 0.4, 1.1);
+          } else
+            this.burst(ev.x + ev.fx * 0.6, 0.9, ev.y + ev.fy * 0.6, 7, [c, '#ffffff'], { v: 2, dx: ev.fx * 4, dz: ev.fy * 4 });
+          if (ev.up) this.wave(ev.x, ev.y, 1.4, c, 0.3);
+          break;
+        }
+        case 'cling':
+          this.star(ev.x, 1.2, ev.y, 1.8, tint);
+          this.shake = Math.max(this.shake, 0.18);
+          this.burst(ev.x, 1.1, ev.y, 10, sp, { v: 4, up: 4 });
+          break;
+        case 'signal':
+          this.wave(ev.x, ev.y, 1.5, tint, 0.25);
+          this.star(ev.x, 1.9, ev.y, 1.3, '#ffffff');
+          break;
+        case 'fling':
+          this.star(ev.x, 1.4, ev.y, 4.6, tint);
+          this.wave(ev.x, ev.y, 2.6, '#ffffff', 0.3);
+          this.burst(ev.x, 1.1, ev.y, 22, ['#ffffff', tint, '#7d86a6'], {
+            v: 3,
+            dx: -ev.fx * 9,
+            dz: -ev.fy * 9,
+            up: 4,
+            size: 0.2,
+          });
+          this.shake = Math.max(this.shake, 0.4);
+          break;
+        case 'crash':
+          this.crack(ev.x * 0.9, ev.y * 0.9, 2.4);
+          this.star(ev.x * 0.92, 1.6, ev.y * 0.92, 6, '#ffb45a');
+          this.wave(ev.x * 0.85, ev.y * 0.85, 3, '#ffb45a', 0.4);
+          M.puff('earth', ev.x * 0.92, 0.6, ev.y * 0.92, 16, { v: 6, up: 8, size: 1.3 });
+          this.shake = Math.max(this.shake, 0.6);
+          this.stage.pulse = Math.max(this.stage.pulse, 0.8);
+          break;
+        case 'dig':
+          this.crack(ev.x, ev.y, 0.9);
+          M.puff('earth', ev.x, 0.1, ev.y, 14, { v: 4, up: 7, size: 1.1 });
+          this.wave(ev.x, ev.y, 1.2, '#c9a878', 0.3);
+          break;
+        case 'swap':
+        case 'recall': {
+          const dx = ev.tx - ev.x,
+            dy = ev.ty - ev.y;
+          for (let i = 0; i < 18; i++)
+            M.bit(12, ev.x + (dx * i) / 17, 0.9 + Math.sin(i * 0.9) * 0.4, ev.y + (dy * i) / 17, i % 3 ? tint : '#ffffff', {
+              vy: Math.random() * 1.6,
+              s: 0.5,
+              s1: 0,
+              life: 0.25 + i * 0.012,
+              glow: 1,
+            });
+          for (const [x, y] of [
+            [ev.x, ev.y],
+            [ev.tx, ev.ty],
+          ]) {
+            this.wave(x, y, 1.9, tint, 0.35);
+            this.wave(x, y, 1.1, '#ffffff', 0.25);
+            M.shaft(x, y, 0.55, 5, tint, 0.35);
+          }
+          this.lens.flash = Math.max(this.lens.flash, 0.22);
+          this.shake = Math.max(this.shake, 0.24);
+          this.puff = true;
+          break;
+        }
+        case 'reckon':
+          this.lens.flash = Math.max(this.lens.flash, 0.2);
+          this.wave(ev.x, ev.y, 1.8, '#ffffff', 0.3);
+          M.shaft(ev.x, ev.y, 0.4, 4, tint, 0.4);
+          break;
+        case 'wrap':
+          this.wave(ev.x, ev.y, 2.6, '#ffffff', 0.35);
+          scraps(ev.x, 1.4, ev.y, 10, 5);
+          break;
+        case 'train':
+          this.shake = Math.max(this.shake, 0.35);
+          this.stage.pulse = Math.max(this.stage.pulse, 0.5);
+          break;
+        case 'mark':
+          M.shaft(ev.x, ev.y, 0.6, 6, tint, 0.5);
+          this.wave(ev.x, ev.y, 1.6, tint, 0.5);
+          break;
+        case 'hide':
+          this.burst(ev.x, 0.8, ev.y, 26, ['#ffffff', '#cfd6ea', '#8d97ba', tint], { v: 3, up: 3, size: 0.32, life: 0.8 });
+          this.wave(ev.x, ev.y, 1.5, '#ffffff', 0.35);
+          break;
+        case 'reveal':
+          this.burst(ev.x, 0.8, ev.y, ev.hit ? 16 : 9, ['#ffffff', '#8d97ba', tint], { v: 4, up: 3, size: 0.24, life: 0.5 });
+          if (ev.hit) {
+            this.star(B.x, 1.5, B.y, 4.4, '#ffffff');
+            this.shake = Math.max(this.shake, 0.3);
+          }
+          break;
+        case 'sky':
+          M.shaft(ev.x, ev.y, 0.12, 9, '#ffffff', 0.45);
+          this.wave(ev.x, ev.y, ev.r + 0.3, tint, 0.45);
+          break;
+        case 'law':
+          if (ev.small) scraps(ev.x, 0.9, ev.y, 5, 3);
+          else {
+            this.wave(ev.x, ev.y, 1.9, '#ffffff', 0.4);
+            scraps(ev.x, 1.4, ev.y, 9, 4);
+            if (ev.tx !== undefined) this.burst(ev.tx, 0.8, ev.ty, 18, ['#ffffff', '#9cc3ff'], { v: 4, up: 4 });
+          }
+          break;
         case 'gone':
-          if (!['orb', 'ringB', 'stamp', 'patch', 'cloud', 'ripple', 'drop'].includes(ev.kind))
+          if (ev.kind === 'gate' || ev.kind === 'door') scraps(ev.x, 1.2, ev.y, 10, 4);
+          else if (
+            ![
+              'orb',
+              'ringB',
+              'stamp',
+              'patch',
+              'cloud',
+              'ripple',
+              'drop',
+              'rift',
+              'cut',
+              'spike',
+              'hole',
+              'clone',
+              'knock',
+              'reckon',
+              'train',
+              'pillar',
+              'mine',
+            ].includes(ev.kind)
+          )
             this.burst(ev.x, 0.5, ev.y, 4, sp, { v: 2.5 });
       }
     }
@@ -1556,12 +2652,14 @@
       this.beads.instanceMatrix.needsUpdate = true;
       if (this.beads.instanceColor) this.beads.instanceColor.needsUpdate = true;
       this.drawSparks(dt);
+      this.magic.tick(dt, time, s);
       this.camera(s, px, py, bx, by, fightOn);
       const low = fightOn && !s.dead && P.hp / P.max < 0.3 ? 0.35 + Math.sin(time * 6) * 0.12 : 0;
       this.hurt = Math.max(0, this.hurt - dt * 2.4);
       this.lens.hurt = Math.max(low, this.hurt);
       this.lens.flash = s.calm ? 0 : Math.max(0, this.lens.flash - dt * 2.6);
       this.lens.ink = 0;
+      if (fightOn && f.halt > 0 && !(s.end >= 0)) this.lens.ink = s.calm ? 0.55 : 0.9; // while time stands still, the room is a print
       if (s.won && !s.calm) {
         if (s.end < STILL) {
           this.lens.ink = 1;
@@ -1588,19 +2686,57 @@
         H = this.hero,
         Q = fightOn ? P.do : null,
         kind = Q ? Q.k : '',
+        M = this.magic,
+        el = Q ? Magic.main(Q.a) : null,
+        big = fightOn && P.morph ? 1 : 0,
         v = fightOn && kind !== 'ride' ? Math.hypot(P.vx, P.vy) : 0,
         sw = Math.min(1, v / 4),
         turn = Math.atan2(bx - px, by - py),
-        tone = s.look && Q && s.look[Q.i] ? s.look[Q.i].color : BLUE;
+        tone = el ? Magic.EL[el].glow : s.look && Q && s.look[Q.i] ? s.look[Q.i].color : BLUE;
       H.step += dt * (2 + v * 2.6);
       const high =
         kind === 'leap'
           ? Math.sin(Math.min(1, Q.t / Q.a.dur) * Math.PI) * 2.5
           : kind === 'ride'
             ? 0.5 + Math.sin(time * 18) * 0.04
-            : 0;
+            : kind === 'hops'
+              ? Math.sin(Math.min(1, Q.t / Q.a.dur) * Math.PI) * 1.9
+              : kind === 'pinball'
+                ? 0.3
+                : kind === 'latch'
+                  ? Q.ph === 0
+                    ? Math.min(1, Q.t / 0.26) * 1.15
+                    : Q.ph === 1
+                      ? 1.15 + Math.sin(time * 30) * 0.04
+                      : (1 - Math.min(1, Q.t / 0.26)) * 1.15 + Math.sin(Math.min(1, Q.t / 0.26) * Math.PI) * 1.1
+                  : 0;
       H.root.position.set(px, high, py);
-      H.root.rotation.y = mode === 'forge' ? s.spin : kind === 'spin' ? time * 21 : kind === 'ride' ? Math.PI / 2 - Q.an : turn;
+      H.root.rotation.y =
+        mode === 'forge'
+          ? s.spin
+          : kind === 'spin'
+            ? time * 21
+            : kind === 'ride' || kind === 'windmill'
+              ? Math.PI / 2 - Q.an
+              : turn;
+      H.root.scale.setScalar(lerp(H.root.scale.x, 1.22 * (big ? 1.42 : 1), Math.min(1, dt * 12)));
+      if (big) {
+        const a = P.morph.a,
+          c = s.look && s.look[P.morph.i] ? s.look[P.morph.i].color : BLUE,
+          q = Magic.main(a);
+        this.flare(px, 1.6, py, c, 9);
+        if (q)
+          M.trail(q, px + (Math.random() - 0.5) * 0.9, 0.3 + Math.random() * 1.5, py + (Math.random() - 0.5) * 0.9, dt, 46, 0.2);
+        if (Math.random() < dt * 40)
+          M.bit(
+            Math.random() < 0.6 ? 0 : 14,
+            px + (Math.random() - 0.5) * 1.1,
+            0.2,
+            py + (Math.random() - 0.5) * 1.1,
+            Math.random() < 0.3 ? '#ffffff' : c,
+            { vy: 4 + Math.random() * 3, s: 0.55 + Math.random() * 0.4, s1: 0.1, r: 0, life: 0.45, glow: 0.9, a: 0.85 },
+          );
+      }
       if (this.puff) {
         this.puff = false;
         this.burst(px, 0.7, py, 16, ['#ffffff', '#9fb6ff'], { v: 3, up: 4, size: 0.24, life: 0.6 });
@@ -1626,15 +2762,44 @@
         H.grip.rotation.set(1.5, 0, 0);
         H.body.rotation.x = 0.15;
       } else if (kind === 'charge') H.grip.rotation.set(-0.5, 0, 0);
-      else if (kind === 'leap') {
+      else if (kind === 'laser') {
+        H.grip.rotation.set(1.45, 0, 0);
+        H.grip.position.set(0.12, 0.72, Q.t < Q.a.warm ? 0.3 : 0.55);
+        H.body.rotation.x = Q.t < Q.a.warm ? -0.18 : 0.22;
+      } else if (kind === 'iai') {
+        H.grip.rotation.set(0.2, 0, -1.7);
+        H.grip.position.set(-0.3, 0.55, 0.1);
+        H.body.rotation.x = 0.6;
+        M.bit(14, px, 0.85, py, tone, { s: 1.1, s1: 0.1, r: 1.57, life: 0.2, glow: 1, a: 0.8 });
+      } else if (kind === 'leap') {
         H.grip.rotation.set(-2, 0, 0);
         H.body.rotation.x = 0.35;
+      } else if (kind === 'hops') {
+        H.grip.rotation.set(-1.8 + 3 * Math.min(1, Q.t / Q.a.dur), 0, 0);
+        H.body.rotation.x = 0.3;
+      } else if (kind === 'windmill') {
+        H.grip.rotation.set(1.5, 0, 0);
+        H.grip.position.set(0, 0.75, 0.4);
+      } else if (kind === 'pinball') {
+        H.body.rotation.x = time * 24;
+        H.body.position.y = 0.2;
+      } else if (kind === 'latch') {
+        H.grip.rotation.set(Q.ph === 1 ? (Q.n % 2 ? 1.9 : 0.5) : 1.2, 0, 0);
+        H.grip.position.set(0.3, 0.8, 0.45);
+        H.body.rotation.x = Q.ph === 1 ? 0.25 : 0.55;
       } else if (kind === 'dash') {
         H.grip.rotation.set(1.4, 0, 0);
         H.grip.position.z = 0.6;
         H.body.rotation.x = 0.4;
       }
       H.hands[1].position.copy(H.grip.position);
+      if (this.letter) {
+        // a big character turns on its handle so that its face is always towards the player
+        H.grip.updateWorldMatrix(true, false);
+        const v = H.grip.worldToLocal(this.V.copy(this.cam.position));
+        this.toolMesh.rotation.y = Math.atan2(v.x, v.z);
+        this.toolMesh.scale.setScalar(this.letter * (s.show ? 0.68 : 1));
+      }
       H.hands[0].position.set(-0.36, 0.6 + (hit ? 0.1 : 0), 0.12 + sw * Math.sin(H.step * 1.5) * 0.15);
       H.arms.forEach((a, i) => {
         const d = i ? 1 : -1;
@@ -1652,6 +2817,59 @@
         }),
       );
       H.root.visible = !(P.inv > 0 && P.roll <= 0 && !kind && !P.act && Math.floor(time * 18) % 2 && P.hp < P.max && fightOn);
+      const hid = fightOn && P.hide ? P.hide : null,
+        back0 = fightOn && P.recall ? P.recall : null,
+        hue = q => (s.look && s.look[q.i] ? s.look[q.i].color : BLUE);
+      this.ghosts(hid && hue(hid), back0 && hue(back0));
+      this.runner(f.t);
+      if (kind === 'burrow' || hid) H.root.visible = false;
+      if (hid) {
+        this.shade.position.copy(H.root.position);
+        this.shade.rotation.y = H.root.rotation.y;
+        this.shade.material.opacity =
+          0.2 + Math.sin(time * 5) * 0.05 + (hid.a.dur - hid.t < 0.8 && Math.floor(time * 10) % 2 ? 0.25 : 0);
+        if (Math.random() < dt * 12) M.bit(12, px, 0.1, py, '#cfd6ea', { s: 0.3, s1: 0, life: 0.5, glow: 0.5, a: 0.6 });
+      }
+      if (back0) {
+        const c = hue(back0),
+          left = 1 - back0.t / back0.a.dur;
+        this.mark.position.set(back0.x, 0, back0.y);
+        this.mark.children[0].scale.setScalar(0.7 + 1.1 * left);
+        this.mark.children[1].rotation.y = Math.sin(time * 2) * 0.4;
+        this.rope(px, 0.35, py, back0.x, 0.35, back0.y, c, { n: 24, s: 0.09 });
+      }
+      if (kind === 'burrow') {
+        M.puff('earth', px, 0.1, py, 1, { v: 1.6, up: 4, size: 0.9 });
+        if (Math.random() < dt * 30)
+          this.burst(px, 0.1, py, 1, ['#8a6a48', '#5b4632', '#c9a878'], { v: 2, up: 4, size: 0.24, life: 0.5 });
+      }
+      this.ball.visible = kind === 'pinball';
+      if (kind === 'pinball') {
+        this.ball.position.set(px, 0.85, py);
+        this.ball.rotation.set(time * 14, time * 9, 0);
+        this.ball.material.color.copy(this.C.set(tone)).multiplyScalar(2);
+        M.bit(12, px, 0.7, py, Math.random() < 0.3 ? '#ffffff' : tone, { s: 0.9, s1: 0.1, life: 0.26, glow: 0.8, a: 0.7 });
+        if (el) M.trail(el, px, 0.7, py, dt, 40, 0.4);
+      }
+      this.mill.forEach((m, k) => {
+        m.visible = kind === 'windmill' && k < Q.a.n;
+        if (!m.visible) return;
+        const an = Q.an + (k / Q.a.n) * 6.2832,
+          w = Q.a.wide * 0.85 * Math.min(1, Q.t * 6) * Math.min(1, Math.max(0.05, (Q.a.dur - Q.t) * 6)),
+          l = Q.a.range + 0.4;
+        m.position.set(px, 0.85, py);
+        m.rotation.y = Math.PI / 2 - an;
+        m.scale.set(w * (1 + Math.sin(time * 40 + k) * 0.12), w, l);
+        const x = px + Math.cos(an) * l,
+          z = py + Math.sin(an) * l;
+        M.bit(12, x, 0.85, z, k % 2 ? '#ffffff' : tone, { s: 0.7, s1: 0, life: 0.3, glow: 1, a: 0.8 });
+        if (el) M.trail(el, px + Math.cos(an) * l * Math.random(), 0.85, py + Math.sin(an) * l * Math.random(), dt, 30, 0.2);
+      });
+      if (kind === 'windmill') {
+        this.beamA.material.color.copy(this.C.set(tone)).multiplyScalar(1.6);
+        this.beamB.material.color.copy(this.C.set(tone).lerp(WHITE, 0.6)).multiplyScalar(1.9);
+        this.flare(px, 1.6, py, tone, 16);
+      }
       this.anvil.visible = mode === 'forge' && !s.show;
       if (this.anvil.visible) this.anvil.position.set(px + 0.5, 0, py + 0.75);
       const back = fightOn && !s.dead && py < by - 0.2 && Math.abs(px - bx) < 1.7 + (by - py) * 0.12 && by - py < 5;
@@ -1666,15 +2884,30 @@
       this.ringM.scale.setScalar(s.hot ? 1.25 + Math.sin(time * 12) * 0.08 : 1);
       this.ringM.material.depthTest = !back;
       this.ringM.renderOrder = back ? 8 : 0;
-      this.spot.visible = kind === 'leap';
-      if (kind === 'leap') {
-        this.spot.position.set(Q.tx, 0.045, Q.ty);
+      this.spot.visible = kind === 'leap' || kind === 'hops' || kind === 'burrow';
+      if (this.spot.visible) {
+        this.spot.position.set(kind === 'burrow' ? px : Q.tx, 0.045, kind === 'burrow' ? py : Q.ty);
         this.spot.scale.setScalar(Q.a.blast);
         this.spot.material.color.copy(this.C.set(tone)).multiplyScalar(2);
       }
-      this.glow.visible = kind === 'charge';
-      if (kind === 'charge') {
-        const g = Math.min(1, Q.t / Q.a.dur);
+      const pull = kind === 'laser' && Q.t < Q.a.warm;
+      this.glow.visible = kind === 'charge' || pull;
+      if (pull)
+        for (let i = 0; i < 2; i++)
+          if (Math.random() < dt * 40) {
+            const a = Math.random() * 6.28,
+              q = 1.6 + Math.random();
+            M.bit(
+              12,
+              px + P.fx * 0.75 + Math.cos(a) * q,
+              0.95 + (Math.random() - 0.4) * 1.6,
+              py + P.fy * 0.75 + Math.sin(a) * q,
+              Math.random() < 0.4 ? '#ffffff' : tone,
+              { vx: -Math.cos(a) * q * 3, vz: -Math.sin(a) * q * 3, s: 0.3, s1: 0.1, life: 0.32, glow: 1 },
+            );
+          }
+      if (this.glow.visible) {
+        const g = Math.min(1, Q.t / (pull ? Q.a.warm : Q.a.dur));
         this.glow.position.set(px + P.fx * 0.75, 0.95, py + P.fy * 0.75);
         this.glow.scale.setScalar((0.25 + g * 0.95) * (1 + Math.sin(time * 30) * 0.07));
         this.glowA.material.color.copy(this.C.set(g >= 1 && Math.floor(time * 14) % 2 ? '#ffffff' : tone)).multiplyScalar(1.8);
@@ -1692,6 +2925,7 @@
         this.beam.rotation.y = turn;
         this.beam.scale.set(a.wide * (1 + Math.sin(time * 40) * 0.15), a.wide, d);
         this.beamA.material.color.copy(this.C.set(tone)).multiplyScalar(1.6);
+        this.beamB.material.color.copy(this.C.set(tone).lerp(WHITE, 0.6)).multiplyScalar(1.9);
         H.act = 0.8;
         const c = toneOf(a) || '#ffffff';
         if (Math.random() < dt * 60)
@@ -1701,7 +2935,40 @@
             size: 0.13,
             life: 0.4,
           });
+        if (el) M.trail(el, px + P.fx * d * Math.random(), 0.9, py + P.fy * d * Math.random(), dt, 50, 0.2);
         this.flare(px + P.fx * d * 0.8, 1.2, py + P.fy * d * 0.8, tone, 12);
+      } else if (kind === 'laser' && !pull) {
+        const a = Q.a,
+          d = a.range + 2,
+          g = Math.min(1, (Q.t - a.warm) * 9) * Math.min(1, Math.max(0, a.warm + a.dur - Q.t) * 7),
+          w = Math.max(0.03, a.wide * g * (1 + Math.sin(time * 47) * 0.07));
+        this.beam.visible = true;
+        this.beam.position.set(px + Q.x * 0.6, 1, py + Q.y * 0.6);
+        this.beam.rotation.y = Math.atan2(Q.x, Q.y);
+        this.beam.scale.set(w * 1.15, w * 1.15, d);
+        this.beamA.material.color.copy(this.C.set(tone)).multiplyScalar(1.5);
+        this.beamB.material.color.copy(this.C.set(tone).lerp(WHITE, 0.45)).multiplyScalar(1.5);
+        H.act = 0.5;
+        this.shake = Math.max(this.shake, 0.13);
+        this.flare(px + Q.x * 3, 1.6, py + Q.y * 3, tone, 40);
+        for (let i = 0; i < 3; i++) {
+          const q = Math.random() * d,
+            t = Math.random() * 6.28,
+            x = px + Q.x * q - Q.y * Math.cos(t) * w * 1.2,
+            z = py + Q.y * q + Q.x * Math.cos(t) * w * 1.2,
+            y = Math.max(0.1, 1 + Math.sin(t) * w * 1.2);
+          if (el) M.trail(el, x, y, z, dt, 45, 0.1);
+          if (Math.random() < dt * 45)
+            M.bit(14, x, y, z, i ? tone : '#ffffff', {
+              vx: Q.x * 9,
+              vz: Q.y * 9,
+              s: 0.6,
+              s1: 0.2,
+              r: 1.57 - (Math.abs(Q.x) > Math.abs(Q.y) ? 0 : 1.57),
+              life: 0.22,
+              glow: 1,
+            });
+        }
       } else this.beam.visible = false;
       if (P.tie && fightOn)
         this.rope(px, 0.9, py, bx, 1.3, by, s.look && s.look[P.tie.i] ? s.look[P.tie.i].color : BLUE, {
@@ -1733,11 +3000,14 @@
       }
     }
     drawBoss(s, px, py, bx, by, fightOn) {
-      const { f, time, dt, mode } = s,
+      const { f, mode } = s,
+        halt = fightOn && f.halt > 0,
+        time = (this.still = halt ? this.still || s.time : 0) || s.time,
+        dt = halt ? 0 : s.dt, // time stands still for it
         B = f.B,
         M = this.boss,
         k = fightOn && !(s.end >= 0) ? B.sk : null,
-        sk = k ? Sim.SK[k.n] : null,
+        sk = k ? f.K[k.n] : null,
         wob = Math.min(1, Math.hypot(B.vx, B.vy) / 3) * (fightOn ? 1 : 0),
         [L, Q] = M.fists;
       M.wob += dt * (3 + wob * 7);
@@ -1757,7 +3027,7 @@
       rest(Q, 1);
       if (k) {
         const g = sk.wind ? Math.min(1, k.t / sk.wind) : 1;
-        ch = ['', '打', '突', '弾', '跳', '払', '輪', '印', '守', ch, ch][k.n];
+        ch = k.read ? '読' : ['', '打', '突', '弾', '跳', '払', '輪', '印', '守', ch, ch][k.n];
         hot = k.n <= Sim.ATK && k.ph < 2;
         if (k.n === 1) {
           const y = k.ph === 0 ? 1.2 + g * 2.3 : 0.4;
@@ -1842,13 +3112,28 @@
               o,
             );
         };
-        if (B.burnT > 0) em(30, ['#ff7a1a', '#ffd23e', '#ff4a22'], { v: 0.7, up: 7, size: 0.22, life: 0.6 });
+        const G = this.magic,
+          on = (el, n) =>
+            G.trail(
+              el,
+              bx + (Math.random() - 0.5) * 1.9,
+              up + 0.4 + Math.random() * 2.4,
+              by + (Math.random() - 0.3) * 1.7,
+              dt,
+              n,
+              0.1,
+            );
+        if (B.burnT > 0) on('fire', 34);
         if (B.psn > 0) em(5 + B.psn * 3, ['#b45cff', '#d9a0ff'], { v: 0.6, up: 4, size: 0.2, life: 0.7 });
-        if (B.wet > 0) em(16, ['#3aa0ff', '#a9d8ff'], { v: 0.8, up: 1, size: 0.14, life: 0.6 });
-        if (B.shockT > 0) em(18, ['#ffd23e', '#ffffff'], { v: 6, up: 3, size: 0.09, life: 0.25 });
-        if (B.cold > 15) em(B.cold * 0.14, ['#d9f3ff', '#a9e2ff'], { v: 0.6, up: 1.5, size: 0.14, life: 0.8 });
+        if (B.wet > 0) on('water', 15);
+        if (B.shockT > 0) on('bolt', 16);
+        if (B.cold > 15) on('ice', B.cold * 0.12);
         if (B.crackT > 0) em(7, ['#8d97ba', '#ff9a4a'], { v: 1.5, up: 2, size: 0.13 });
-        if (B.root > 0) em(14, ['#9ac24a', '#c9a24a'], { v: 1.4, up: 1.5, size: 0.2, life: 0.5 });
+        if (B.root > 0) on('grass', 13);
+        if (B.leafT > 0) on('grass', 6 + B.leaf * 4);
+        if (B.dustT > 0) on('earth', 9);
+        if (B.glow > 0) on('light', 9);
+        if (B.darkT > 0) on('dark', 13);
       }
       M.hit = Math.max(0, M.hit - dt * 6);
       this.faceOf(s.dead ? '亡' : ch, hot);
@@ -1871,6 +3156,14 @@
       M.root.position.set(bx, up + 0.06 + Math.sin(time * 1.8) * 0.05, by);
       M.root.rotation.y = M.a;
       M.root.visible = !s.noBoss;
+      M.root.scale.setScalar(
+        1 +
+          0.035 *
+            Math.min(
+              4,
+              f.up.reduce((a, n) => a + n, 0),
+            ),
+      ); // it looks as strong as it has become
       const sp = Math.min(1, dt * 18);
       M.body.rotation.x = s.dead
         ? lerp(M.body.rotation.x, -1.35, Math.min(1, dt * 4))
@@ -2010,9 +3303,20 @@
         };
       let fov = tall ? 50 : 38;
       if (mode === 'forge') {
-        const q = s.show || 0;
-        if (tall) go(V(px + 0.1, 2.1 + q * 0.4, py + 5 + q * 2.2), V(px, -0.2 - q * 1.35, py), 0.08);
-        else go(V(px - 1.6 - q * 0.3, 1.8, py + 4.9 - q * 0.7), V(px - 1.75 + q * 0.15, 1.2, py), 0.08);
+        const q = s.show || 0,
+          n = q && this.letter ? 1 : 0; // a big character needs more room
+        if (tall)
+          go(
+            V(px + 0.1 + n * 0.45, 2.1 + q * 0.4 + n * 0.2, py + 5 + q * 2.7 + n * 0.8),
+            V(px + n * 0.45, -0.2 - q * 1.2 + n * 0.13, py),
+            0.08,
+          );
+        else
+          go(
+            V(px - 1.6 - q * 0.3 + n * 0.35, 1.8, py + 4.9 - q * 0.7 + n * 0.8),
+            V(px - 1.75 + q * 0.15 + n * 0.45, 1.2 + n * 0.18, py),
+            0.08,
+          );
       } else if (mode === 'title') {
         const w = Math.sin(time * 0.16);
         if (tall && s.last) go(V(1.9 + w * 0.5, 4.6, by + 13), V(1.9, -4.4, by), 0.05);

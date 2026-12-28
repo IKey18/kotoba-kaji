@@ -64,7 +64,44 @@
     'decoy',
     'self',
     'mimic',
+    'volley',
+    'siege',
+    'portal',
+    'laser',
+    'rush',
+    'iai',
+    'giant',
+    'erupt',
+    'hole',
+    'realm',
+    'morph',
+    'stop',
+    'scatter',
+    'snipe',
+    'streak',
+    'reclaim',
+    'converge',
+    'cross',
+    'flip',
+    'latch',
+    'remote',
+    'knock',
+    'swell',
+    'burrow',
+    'swap',
+    'hops',
+    'pinball',
+    'reckon',
+    'cocoon',
+    'train',
+    'recall',
+    'stealth',
+    'pillar',
+    'windmill',
   ];
+  // Moves that nothing can touch, or that leave the boss helpless, need a longer rest whatever their strength.
+  // Without it, one of them pressed over and over would be a fight without danger. They hit harder in return.
+  const REST = { latch: 2.8, swap: 2.8, burrow: 3.3, hops: 4.4, pinball: 5.6, recall: 6, stealth: 4.4, cocoon: 4.4 };
   const HAND = new Set([
     'swing',
     'thrust',
@@ -81,8 +118,19 @@
     'warp',
     'hook',
     'sticky',
+    'iai',
+    'scatter',
+    'snipe',
+    'streak',
+    'reclaim',
+    'flip',
+    'latch',
+    'remote',
+    'knock',
+    'burrow',
+    'swap',
   ]); // hits at once, so a long wait would feel bad; the rest are things you set up
-  const CLOSE = new Set(['swing', 'thrust', 'pulse', 'spin', 'combo']); // needs to stand within the boss's reach, so the smith is tougher while attacking
+  const CLOSE = new Set(['swing', 'thrust', 'pulse', 'spin', 'combo', 'knock']); // needs to stand within the boss's reach, so the smith is tougher while attacking
   const FAR = new Set([
     'shot',
     'charge',
@@ -104,6 +152,28 @@
     'ripple',
     'whip',
     'decoy',
+    'volley',
+    'siege',
+    'portal',
+    'laser',
+    'rush',
+    'giant',
+    'erupt',
+    'hole',
+    'realm',
+    'stop',
+    'snipe',
+    'streak',
+    'reclaim',
+    'converge',
+    'cross',
+    'remote',
+    'swell',
+    'swap',
+    'reckon',
+    'cocoon',
+    'train',
+    'pillar',
   ]); // the plain player keeps its distance with these
   const EFFECTS = [
     'push',
@@ -124,6 +194,11 @@
     'root',
     'crack',
     'forget',
+    'leaf',
+    'earth',
+    'wind',
+    'light',
+    'dark',
   ];
   const TOUCH = {
     push: 2,
@@ -144,6 +219,11 @@
     root: 4.5,
     crack: 5,
     forget: 4,
+    leaf: 5,
+    earth: 4,
+    wind: 3,
+    light: 3,
+    dark: 5,
   };
   // Habits: when a tool hits harder. The number is roughly how much stronger it is on average.
   const QUIRKS = {
@@ -167,7 +247,26 @@
     crit: 1.3,
     pair: 1.3,
   };
-  const COMBOS = ['感電', '氷結', '蒸発', '砕氷', '引火', '的中'];
+  // Laws: a tool forged from an idea (nothingness, chance, time) has no shape of its own, so it changes one rule of the fight instead.
+  // The number is again roughly how much stronger the tool gets by it.
+  const LAWS = {
+    void: 1.1,
+    chance: 1.3,
+    karma: 1.3,
+    interest: 1.4,
+    rewind: 1.15,
+    paradox: 1.2,
+    endless: 1.7,
+    vote: 1.35,
+    equal: 1.1,
+    oblivion: 1.2,
+    fate: 1.2,
+    freedom: 1.15,
+    love: 1.2,
+    lie: 1.2,
+    doom: 1.35,
+  };
+  const COMBOS = ['感電', '氷結', '蒸発', '砕氷', '引火', '的中', '野火', '開花', '泥沼', '明暗', '熱風'];
   const num = (v, a, b, d) => {
     v = Number(v);
     return Number.isFinite(v) ? clamp(v, a, b) : d;
@@ -206,9 +305,12 @@
       spec.special && typeof spec.special === 'object'
         ? cleanAct(spec.special)
         : cleanAct(Object.assign({}, acts[0], { verb: '奥義', power: Math.max(6, acts[0].power) }));
+    const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k),
+      law = has(LAWS, spec.law) ? spec.law : '';
     return {
       weight: num(spec.weight, 1, 10, 4),
-      quirk: Object.prototype.hasOwnProperty.call(QUIRKS, spec.quirk) ? spec.quirk : '',
+      law,
+      quirk: !law && has(QUIRKS, spec.quirk) ? spec.quirk : '',
       actions: acts,
       special: sp,
     };
@@ -519,6 +621,305 @@
       o.want = 3.4;
       return [0.9, 1];
     },
+    volley(o, a) {
+      o.count = clamp(Math.round(6 + a.count * 1.6), 8, 16) * (a.big ? 2 : 1);
+      o.v = 13 + 0.9 * a.speed;
+      o.r = 0.22 + 0.035 * a.size;
+      o.range = 6 + 0.6 * a.reach;
+      o.gap = Math.min(0.17 - 0.008 * a.speed, (a.big ? 1.6 : 1.25) / o.count);
+      o.warm = 0.4;
+      o.dmg *= 2.4 / o.count;
+      return [o.count * 0.65, 1.15];
+    }, // openings in the air behind the smith, one blade out of each
+    siege(o, a) {
+      o.ring = clamp(a.count + 6, 7, 12);
+      o.count = o.ring * (a.big ? 2 : 1);
+      o.v = 15 + a.speed;
+      o.r = 0.25 + 0.035 * a.size;
+      o.range = 5 + 0.5 * a.reach;
+      o.warm = 0.95 - 0.04 * a.speed;
+      o.want = 5;
+      o.dmg *= 2.5 / o.count;
+      return [o.count * 0.55, 1.15];
+    }, // a ring of blades round the boss, all at once
+    portal(o, a) {
+      o.life = 2.6 + 0.45 * a.time;
+      o.n = clamp(a.count + 1, 2, 5);
+      o.gap = o.life / (o.n + 0.2);
+      o.r = 0.75 + 0.05 * a.size;
+      o.reach = 2.3 + 0.1 * a.size;
+      o.v = 12;
+      o.range = 12;
+      o.want = 5;
+      o.dmg *= 2 / o.n;
+      return [o.n * 0.75, 1.15, 5];
+    }, // one door here, one behind the boss
+    laser(o, a) {
+      o.warm = 0.5 + 0.03 * a.power;
+      o.dur = 0.55 + 0.07 * a.time;
+      o.wide = 0.5 + 0.11 * a.size;
+      o.range = 8 + a.reach;
+      o.ticks = Math.round(o.dur / 0.1);
+      o.want = 5.5;
+      o.dmg *= 2.5 / o.ticks;
+      return [o.ticks * 0.65, 1.1];
+    },
+    rush(o, a) {
+      o.count = clamp(a.count + 2, 3, 7);
+      o.v = 11 + 0.6 * a.speed;
+      o.r = 0.42 + 0.04 * a.size;
+      o.range = 9;
+      o.want = 4.5;
+      o.dmg *= 2.2 / o.count;
+      return [o.count * 0.75, 1.1];
+    },
+    iai(o, a) {
+      o.range = 3.6 + 0.4 * a.reach;
+      o.count = clamp(a.count + 2, 3, 8);
+      o.dur = 0.14;
+      o.wait = 0.4 + 0.035 * a.time;
+      o.want = 3.4;
+      o.use = o.range + 0.4;
+      o.dmg *= 1.5 / o.count;
+      return [o.count * 0.85, 1.1, 5];
+    }, // past the boss in a flash; the cuts open a moment later
+    giant(o, a) {
+      o.n = clamp(1 + Math.ceil(a.count / 2), 2, 4);
+      o.gap = 1.25 - 0.05 * a.speed;
+      o.life = o.n * o.gap + 0.5;
+      o.fall = 0.5;
+      o.blast = 1.6 + 0.15 * a.size;
+      o.range = 9;
+      o.want = 5;
+      o.dmg *= 2 / o.n;
+      return [o.n * 0.65, 1.15, 2];
+    },
+    erupt(o, a) {
+      o.n = Math.round(clamp(3 + 0.45 * a.reach, 3, 7));
+      o.range = 2.4 + 0.75 * a.reach;
+      o.count = Math.min(a.count, 3);
+      o.blast = 0.6 + 0.075 * a.size;
+      o.gap = 0.095 - 0.004 * a.speed;
+      o.dmg *= 0.75;
+      return [2.1, 1.15];
+    }, // spikes out of the floor, one after another
+    hole(o, a) {
+      o.r = 0.9 + 0.12 * a.size;
+      o.life = 1.5 + 0.17 * a.time;
+      o.range = 3 + 0.6 * a.reach;
+      o.blast = 1.5 + 0.13 * a.size;
+      o.want = 5;
+      return [1.4, 1.15, 4];
+    },
+    realm(o, a) {
+      o.dur = 3 + 0.45 * a.time;
+      o.ticks = Math.round(o.dur / 0.6);
+      o.range = 99;
+      o.want = 4;
+      o.use = 99;
+      o.dmg *= 1.5 / o.ticks;
+      return [o.ticks * 0.95, 1.1, 5];
+    },
+    morph(o, a) {
+      o.dur = 3 + 0.4 * a.time;
+      o.haste = 0.12 + 0.03 * a.speed;
+      o.up = 1.2 + 0.04 * a.power;
+      o.r = 1.7 + 0.1 * a.size;
+      o.ticks = Math.round(o.dur / 0.5);
+      o.range = 99;
+      o.want = 2.6;
+      o.use = 8;
+      o.dmg *= 1.3 / o.ticks;
+      return [o.ticks * 0.4, 1, 4 + o.dur * 2.6];
+    },
+    stop(o, a) {
+      o.dur = 0.8 + 0.13 * a.time;
+      o.range = 99;
+      o.want = 3;
+      o.use = 10;
+      return [0.95, 1, 6 + o.dur * 7];
+    }, // the boss and its shots stand still; its wounds arrive when time moves again
+    scatter(o, a) {
+      o.v = 15;
+      o.r = 0.12 + 0.015 * a.size;
+      o.range = 2.7 + 0.28 * a.reach;
+      o.count = clamp(a.count + 5, 6, 10) + (a.big ? 4 : 0);
+      o.arc = 0.42 + 0.03 * a.size;
+      o.want = 2.3;
+      o.use = o.range + 0.4;
+      o.dmg *= 2.3 / o.count;
+      return [o.count * 0.62, 0.95];
+    }, // a handful at once: nearly all of it lands up close
+    snipe(o, a) {
+      o.v = 26 + 1.4 * a.speed;
+      o.r = 0.13 + 0.02 * a.size;
+      o.range = 9 + 0.8 * a.reach;
+      o.wind += 0.2;
+      o.want = 6.5;
+      return [0.85, 1.15];
+    }, // the further it has flown, the harder it hits
+    streak(o, a) {
+      o.v = 9 + 1.1 * a.speed;
+      o.r = 0.15 + 0.045 * a.size;
+      o.range = 4.5 + 1.1 * a.reach;
+      return [a.big ? 3.4 : 1.35, 1.08];
+    }, // one, two, three, then a big one, as long as they land
+    reclaim(o, a) {
+      o.v = 11 + 0.8 * a.speed;
+      o.r = 0.24 + 0.05 * a.size;
+      o.range = 4 + 0.8 * a.reach;
+      o.count = Math.min(a.count, 2) + (a.big ? 2 : 0);
+      o.want = 3.8;
+      return [o.count * 0.75, 1.05];
+    }, // stays on the floor; whoever walks over it may throw again at once
+    converge(o, a) {
+      o.v = 8 + 0.8 * a.speed;
+      o.r = 0.2 + 0.05 * a.size;
+      o.range = 4 + a.reach;
+      o.count = Math.min(a.count, 3);
+      o.blast = 0.9 + 0.12 * a.size;
+      return [o.count * 1.3, 1.15];
+    }, // from the left and the right, and they meet where the boss stood
+    cross(o, a) {
+      o.fly = 0.75 - 0.03 * a.speed;
+      o.reach = 1.8 + 0.24 * a.reach;
+      o.wide = 0.42 + 0.05 * a.size;
+      o.range = 4 + a.reach;
+      o.count = Math.min(a.count, 3) + (a.big ? 1 : 0);
+      return [o.count * 0.8, 1.15];
+    },
+    flip(o, a) {
+      o.range = 1.7 + 0.16 * a.reach;
+      o.reach = 5 + 0.8 * a.reach;
+      o.v = 11 + a.speed;
+      o.r = 0.2 + 0.05 * a.size;
+      o.want = 3.4;
+      o.use = o.reach;
+      return [1.05, 1];
+    }, // a blade when close, a shot from afar, and stronger each time it changes over
+    latch(o, a) {
+      o.range = 3.4 + 0.42 * a.reach;
+      o.n = clamp(a.count + 2, 3, 6);
+      o.want = 3.2;
+      o.dmg *= 2 / (o.n + 2);
+      return [(o.n + 2) * 0.85, 1.15, 6];
+    },
+    remote(o, a) {
+      o.range = 3.5 + 0.7 * a.reach;
+      o.blast = 1.4 + 0.17 * a.size;
+      o.count = Math.min(a.count, 3) + (a.big ? 3 : 0);
+      o.life = a.big ? 1.25 : 7;
+      return [o.count * 0.6, 1.05];
+    }, // press again while the boss stands by them
+    knock(o, a) {
+      o.range = 1.4 + 0.24 * a.reach;
+      o.kick = 21 + 0.9 * a.size + 0.7 * a.power;
+      o.wind += 0.06;
+      return [1.2, 0.85 + o.range * 0.08, 4];
+    },
+    swell(o, a) {
+      o.v = 2.6 + 0.26 * a.speed;
+      o.r = 0.65 + 0.1 * a.size;
+      o.range = 6 + 0.5 * a.reach;
+      o.count = Math.min(a.count, 3);
+      return [o.count * 0.85, 1.15, 2];
+    },
+    burrow(o, a) {
+      o.dur = 0.8 + 0.09 * a.time;
+      o.v = 7.4 + 0.3 * a.speed;
+      o.blast = 1.4 + 0.15 * a.size;
+      o.range = 5;
+      o.want = 3.8;
+      return [0.72, 1.2, 9];
+    },
+    swap(o, a) {
+      o.v = 13 + a.speed;
+      o.r = 0.25 + 0.04 * a.size;
+      o.range = 4.5 + 0.7 * a.reach;
+      return [0.65, 1.1, 7];
+    },
+    hops(o, a) {
+      o.n = clamp(a.count + 1, 2, 3) + (a.big ? 1 : 0);
+      o.dur = 0.4;
+      o.range = 5 + 0.3 * a.reach;
+      o.blast = 1.5 + 0.15 * a.size;
+      o.want = 4;
+      o.dmg *= 2 / (o.n + 0.6);
+      return [(o.n + 0.6) * 0.8, 1.2, 8];
+    },
+    pinball(o, a) {
+      o.dur = 1.3 + 0.16 * a.time;
+      o.v = 13 + 0.5 * a.speed;
+      o.wide = 0.3 + 0.05 * a.size;
+      o.range = 7;
+      o.want = 4;
+      const n = o.dur / 0.75;
+      o.dmg *= 2 / n;
+      return [n * 0.75, 1.15, 6];
+    },
+    reckon(o, a) {
+      o.range = 99;
+      o.want = 4;
+      o.use = 99;
+      o.dmg *= 2.4 / 9;
+      return [8, 1.1, 2];
+    }, // opens every wound again: one cut for each blow since the last time
+    cocoon(o, a) {
+      o.v = 12 + 0.6 * a.speed;
+      o.r = 0.4 + 0.04 * a.size;
+      o.range = 4 + 0.6 * a.reach;
+      o.life = 0.8 + 0.09 * a.time;
+      return [1, 1.15, 5 + o.life * 6];
+    },
+    train(o, a) {
+      o.n = clamp(a.count + 1, 2, 4);
+      o.v = 21 + 0.8 * a.speed;
+      o.wide = 0.95 + 0.09 * a.size;
+      o.range = 99;
+      o.want = 5;
+      o.use = 99;
+      o.dmg *= 2 / o.n;
+      return [o.n * 0.7, 1.2];
+    },
+    recall(o, a) {
+      o.dur = 2.6 + 0.2 * a.time;
+      o.haste = 0.2 + 0.025 * a.speed;
+      o.blast = 2 + 0.17 * a.size;
+      o.range = 99;
+      o.want = 2.4;
+      o.use = 8;
+      return [0.6, 1, 7 + o.dur * 2.2];
+    },
+    stealth(o, a) {
+      o.dur = 1.6 + 0.2 * a.time;
+      o.haste = 0.15 + 0.02 * a.speed;
+      o.range = 99;
+      o.want = 2.4;
+      o.use = 9;
+      return [0.8, 1, 5 + o.dur * 3];
+    },
+    pillar(o, a) {
+      o.dur = 1.6 + 0.24 * a.time;
+      o.v = 2 + 0.22 * a.speed + 0.5 * a.homing;
+      o.r = 0.6 + 0.08 * a.size;
+      o.range = 9;
+      o.want = 5;
+      o.ticks = Math.round(o.dur / 0.13);
+      o.dmg *= 2.4 / o.ticks;
+      return [o.ticks * 0.6, 1.2];
+    }, // light out of the sky that walks after the boss
+    windmill(o, a) {
+      o.dur = 1.2 + 0.17 * a.time;
+      o.n = clamp(a.count + 1, 2, 4);
+      o.range = 2.8 + 0.34 * a.reach;
+      o.wide = 0.22 + 0.04 * a.size;
+      o.v = 2.3 + 0.2 * a.speed;
+      o.want = 2.8;
+      o.ticks = Math.round(o.dur / 0.1);
+      const k = Math.min(1, 0.16 * o.n + 0.02 * a.size);
+      o.dmg *= 2.2 / (o.ticks * k);
+      return [o.ticks * k * 0.6, 1.05];
+    },
   };
   // What a mimic turns into, by the boss's last attack.
   const AS = [
@@ -532,11 +933,42 @@
     { form: 'rain', dur: 1.3, blast: 1.3, range: 9, k: 0.4 },
   ];
 
+  // As a special move some forms land less than their numbers promise, and some more. Measured in fights with devk/sp.mjs.
+  const FAIR = {
+    helper: 2.2,
+    turret: 1.7,
+    morph: 1.5,
+    pinball: 1.75,
+    charge: 1.45,
+    laser: 1.6,
+    swell: 1.45,
+    hole: 1.3,
+    windmill: 1.4,
+    leap: 1.35,
+    decoy: 1.25,
+    beam: 1.3,
+    guard: 1.25,
+    dash: 1.2,
+    stealth: 1.25,
+    shot: 1.2,
+    pulse: 1.2,
+    burrow: 1.15,
+    latch: 1.2,
+    recall: 1.1,
+    trail: 0.62,
+    wall: 0.6,
+    trap: 0.8,
+    portal: 0.88,
+    split: 0.88,
+    rain: 0.9,
+    zone: 0.9,
+    streak: 0.9,
+  };
   // mult: how much the trial fights stretched the waits.
   function build(spec, mult = 1) {
     const s = clean(spec),
       w = s.weight,
-      soft = s.quirk ? QUIRKS[s.quirk] : 1;
+      soft = s.law ? LAWS[s.law] : s.quirk ? QUIRKS[s.quirk] : 1;
     const make = a => {
       const f = a.form,
         o = {
@@ -562,10 +994,14 @@
     const acts = s.actions.map(make);
     // Two actions share the smith's effort. Nobody likes waiting, so past a limit a tool hits lighter instead of slower.
     for (const a of acts) {
-      const cap = a.form === 'helper' || a.form === 'turret' ? 4.5 + 0.2 * w : HAND.has(a.form) ? 0.7 + 0.18 * w : 2.6 + 0.2 * w,
+      const rest = REST[a.form] || 0,
+        cap = Math.max(
+          rest * 1.15,
+          a.form === 'helper' || a.form === 'turret' ? 4.5 + 0.2 * w : HAND.has(a.form) ? 0.7 + 0.18 * w : 2.6 + 0.2 * w,
+        ),
         cd = a.base * mult * (acts.length > 1 ? 1.45 : 1),
         k = cap / cd,
-        floor = HAND.has(a.form) ? 0.45 : 1.7;
+        floor = Math.max(rest, HAND.has(a.form) ? 0.45 : 1.7);
       a.cd = clamp(cd, floor, cap);
       if (k < 1) lighten(a, k, k);
       else if (cd < floor) lighten(a, Math.min(4, floor / cd), 1);
@@ -577,9 +1013,10 @@
           reach: Math.min(13, s.special.reach * 1.2 + 1),
           time: Math.min(12, s.special.time * 1.1 + 1),
           power: s.special.power,
+          big: true,
         }),
       ),
-      k = clamp(58 / (sp.worth * Math.sqrt(mult)), 0.2, 6);
+      k = clamp((58 * (FAIR[sp.form] || 1)) / (sp.worth * Math.sqrt(mult)), 0.2, 6);
     lighten(sp, k, clamp(k, 0.4, 1.3));
     sp.cd = 1;
     sp.special = true;
@@ -587,6 +1024,8 @@
       acts: acts.length > 1 ? [...acts, sp] : [acts[0], null, sp],
       weight: w,
       quirk: s.quirk,
+      law: s.law,
+      flat: clamp(1.25 / Math.sqrt(mult), 0.35, 1.2), // element pairs do set damage, so it follows the balance too
       speed: 5.3 * (1 - 0.034 * w),
       mult,
     };
@@ -621,8 +1060,155 @@
   const AHEAD = [0, 0, 0.55, 0.75, 1, 0, 0, 0.7, 0, 0, 0]; // seconds of the hero's path the boss may aim ahead by
   const PAST = 11;
 
+  // How the boss's body grows: after each practice one of these goes up by a tenth of what it was in round 1. Practice decides which.
+  const GROW = ['power', 'reach', 'walk', 'haste', 'body'],
+    MORE = [0.1, 0.1, 0.15, 0.1, 0.1],
+    TOP = 5, // no further than half as much again, or its attacks could no longer be dodged
+    ON = [0, 4]; // once all five are there, power and health go on for ever: neither makes an attack harder to dodge
+  const bodies = new Map();
+  // The attack table of a boss that has grown. up: how many times each thing went up, in the order of GROW.
+  function table(up) {
+    if (!up || !up.some(Boolean)) return SK;
+    const key = up.join();
+    if (!bodies.has(key)) {
+      const [power, reach, walk, haste] = up.map((n, i) => 1 + MORE[i] * n);
+      bodies.set(
+        key,
+        SK.map((s, n) => {
+          if (!s) return s;
+          const o = Object.assign({}, s, { wind: s.wind / haste, rec: s.rec / haste, cd: s.cd / haste });
+          if (o.dmg) o.dmg *= power;
+          if (o.range && n !== 7) o.range *= reach;
+          if (n === 2 || n === 4 || n > GUARD) {
+            // the moves that carry it somewhere
+            if (o.v) o.v *= walk;
+            o.wind /= walk;
+            o.rec /= walk;
+            o.cd /= walk;
+          }
+          if (n === 3 || n === 6) o.v *= haste;
+          if (n === 4) o.act /= walk;
+          if (n === 7) o.fall /= haste;
+          return o;
+        }),
+      );
+    }
+    return bodies.get(key);
+  }
+
+  // What the boss expects of the player. Every time it attacks, it notes which way they got away: in, out, or round it either way.
+  // From the second round on it acts on that. Now and then it covers that way out with four stamps at once. Whoever goes the opposite way has outwitted it.
+  const RUNS = ['in', 'out', 'ccw', 'cw'], // seen on the screen; i ^ 1 is the opposite way
+    READ = NSK, // the number of this attack in events
+    HUNCH = { first: 5, every: 7, least: 0.44, fall: 0.85, step: 1.75, range: 1.45, keep: 0.88 };
+  // before: how often the player ran each way in earlier fights; null: it does not know them yet.
+  function hunch(before) {
+    const all = before ? before.reduce((a, v) => a + v, 0) : 0,
+      M = {
+        ready: all > 0,
+        w: before && all ? before.map(v => (v * Math.min(all, 8)) / all) : [0, 0, 0, 0],
+        n: [0, 0, 0, 0], // counted in this fight
+        d: 0,
+        sure: 0,
+        cd: HUNCH.first,
+        q: null, // where the player stood when the last attack was announced
+        on: null, // the stamps on their way
+        left: 0,
+        hit: false,
+        caught: 0,
+        fooled: 0,
+      };
+    guess(M);
+    return M;
+  }
+  function guess(M) {
+    const all = M.w[0] + M.w[1] + M.w[2] + M.w[3];
+    M.d = M.w.indexOf(Math.max(...M.w));
+    M.sure = M.w[M.d] / (all + 1);
+  }
+  // Which way did they go since q? -1: hardly moved.
+  function ranTo(P, q) {
+    const dx = P.x - q.x,
+      dy = P.y - q.y,
+      ahead = dx * q.fx + dy * q.fy,
+      side = q.fx * dy - q.fy * dx;
+    if (hyp(dx, dy) < 0.8) return -1;
+    return Math.abs(ahead) > Math.abs(side) ? (ahead > 0 ? 0 : 1) : side > 0 ? 2 : 3;
+  }
+  function noteRun(f, d) {
+    const M = f.mem;
+    if (d < 0) return;
+    M.n[d]++;
+    for (let i = 0; i < 4; i++) M.w[i] *= HUNCH.keep;
+    M.w[d]++;
+    guess(M);
+    f.loud && say(f, 'ran', { d });
+  }
+  const mayRead = f =>
+    f.mem.ready && f.mem.cd <= 0 && !f.mem.on && f.mem.sure >= HUNCH.least && f.B.blind <= 0 && !f.P.hide && !f.decoy;
+  function cover(f) {
+    // four stamps: where the player stands, and along the way they usually take
+    const M = f.mem,
+      P = f.P,
+      B = f.B,
+      d = hyp(P.x - B.x, P.y - B.y) || 1,
+      a = Math.atan2(P.y - B.y, P.x - B.x),
+      m = R - 0.6;
+    M.on = { d: M.d, sure: M.sure, x: P.x, y: P.y, fx: P.fx, fy: P.fy, t: f.t, at: [] };
+    M.left = 4;
+    M.hit = false;
+    for (let i = 0; i < 4; i++) {
+      const s = i * HUNCH.step,
+        g = M.d === 0 ? Math.max(B.r, d - s) : M.d === 1 ? d + s : d,
+        c = a + (M.d === 2 ? -s / Math.max(d, 2) : M.d === 3 ? s / Math.max(d, 2) : 0);
+      let x = B.x + Math.cos(c) * g,
+        y = B.y + Math.sin(c) * g;
+      const r = hyp(x, y);
+      if (r > m) {
+        x *= m / r;
+        y *= m / r;
+      }
+      const e = ent(f, 'stamp', 0, null, 1, x, y, 0, 0, HUNCH.range, HUNCH.fall);
+      e.foe = e.read = true;
+      e.dmg = 17 + 13 * M.sure;
+      M.on.at.push([x, y]);
+    }
+    f.loud && say(f, 'cover', { d: M.d, sure: M.sure, at: M.on.at, T: HUNCH.fall });
+  }
+  function settle(f) {
+    const M = f.mem,
+      o = M.on,
+      P = f.P,
+      B = f.B,
+      d = ranTo(P, o);
+    M.on = null;
+    M.cd = HUNCH.every;
+    if (M.hit) {
+      M.caught++;
+      M.w[o.d]++;
+      guess(M);
+      f.loud && say(f, 'caught', { x: P.x, y: P.y, d: o.d });
+      return;
+    }
+    if (d === (o.d ^ 1)) {
+      // The surer the boss was, the harder it stumbles.
+      M.fooled++;
+      M.w[o.d] *= 0.5;
+      const deep = Math.max(0, o.sure - 0.4),
+        t = 0.4 + 2.2 * deep;
+      if (B.sk) endSkill(f);
+      B.stun = Math.max(B.stun, t);
+      B.imm = Math.max(B.imm, t + 1.5);
+      P.sp = Math.min(1, P.sp + 0.1 + 0.6 * deep);
+      f.loud && say(f, 'fooled', { x: B.x, y: B.y, sure: o.sure, t, d: o.d });
+    }
+    noteRun(f, d);
+  }
+
   function fight(tool, seed, opt = {}) {
-    const hp = HERO_HP * (opt.hero || 1);
+    const hp = HERO_HP * (opt.hero || 1),
+      up = opt.up || [0, 0, 0, 0, 0],
+      foe = BOSS_HP * (1 + MORE[4] * up[4]);
     return {
       t: 0,
       n: 0,
@@ -634,6 +1220,15 @@
       over: 0,
       id: 0,
       decoy: null,
+      door: null, // the far door of a pair
+      realm: null, // the room is painted over
+      halt: 0, // time stands still for the boss
+      bank: 0, // wounds that wait for time to move
+      bankI: 0,
+      groups: null,
+      law: { n: 0, t: 0, v: 0, back: tool.law === 'rewind' ? new Float32Array(270) : null, q: null },
+      fog: 0, // the boss has forgotten everything it learned
+      mem: hunch(opt.mem),
       found: new Set(),
       P: {
         x: 0,
@@ -661,7 +1256,14 @@
         gm: 1,
         tie: null,
         trail: null,
+        morph: null,
         echo: null,
+        recall: null, // where it will jump back to
+        hide: null, // the boss has lost sight of the smith
+        step: [0, 0, 0], // how far a run of hits has come
+        stepT: [-9, -9, -9],
+        mode: [0, 0, 0], // 1: last hit from close, 2: from afar
+        tally: [0, 0, 0], // blows landed since this was last used
         haste: 0,
         hs: 0,
         ax: 0,
@@ -678,6 +1280,8 @@
         tired: [0, 0, 0],
         angry: false,
       },
+      up,
+      K: table(up),
       B: {
         x: 0,
         y: -4,
@@ -685,8 +1289,8 @@
         vy: 0,
         kx: 0,
         ky: 0,
-        hp: BOSS_HP,
-        max: BOSS_HP,
+        hp: foe,
+        max: foe,
         r: 0.95,
         ux: 0,
         uy: 1,
@@ -720,13 +1324,23 @@
         root: 0,
         crack: 0,
         crackT: 0,
+        leaf: 0,
+        leafT: 0,
+        li: 0,
+        dust: 0,
+        dustT: 0,
+        glow: 0,
+        dark: 0,
+        darkT: 0,
+        owed: 0,
+        oi: 0,
         lastSk: 1,
         blind: 0,
         move: 0,
         tx: 0,
         ty: 5,
         lead: 0,
-        wait: new Float64Array(6),
+        wait: new Float64Array(COMBOS.length),
         uses: new Float64Array(NSK),
         land: new Float64Array(NSK),
       },
@@ -742,6 +1356,11 @@
   // Damage that needs no aim: burning, poison, combos.
   function chip(f, v, i) {
     const B = f.B;
+    if (f.halt > 0) {
+      f.bank += v * 1.15;
+      f.bankI = i;
+      return;
+    }
     B.hp -= v;
     f.took[i] += v;
     if (i < 2) f.P.sp = Math.min(1, f.P.sp + v / 105);
@@ -756,14 +1375,15 @@
     B.stun = t;
     B.ice = ice ? t : 0;
     B.imm = 3;
-    if (B.sk) endSkill(B);
+    if (B.sk) endSkill(f);
     f.loud && say(f, ice ? 'ice' : 'stun', { x: B.x, y: B.y });
     return true;
   }
   function combo(f, k, dmg, i) {
     const B = f.B;
     if (B.wait[k] > 0) return false;
-    B.wait[k] = 2.5;
+    dmg *= f.tool.flat;
+    B.wait[k] = k < 6 ? 2.5 : 4;
     f.found.add(COMBOS[k]);
     f.loud && say(f, 'combo', { name: COMBOS[k], n: k, x: B.x, y: B.y, v: dmg });
     if (dmg) chip(f, dmg, i);
@@ -785,6 +1405,7 @@
       f.loud && say(f, 'block', { x: B.x + dx, y: B.y + dy });
       return true;
     }
+    if (f.tool.law) dmg = lawHit(f, dmg, e, i, tick);
     if (B.crackT > 0) dmg *= 1 + 0.11 * B.crack;
     if (B.markT > 0 && B.markI !== i && dmg > 1.5) {
       const k = B.mark;
@@ -793,7 +1414,7 @@
     }
     if (B.ice > 0 && !tick && dmg > 5) {
       B.ice = B.stun = 0;
-      if (combo(f, 3, 0, i)) dmg += 14;
+      if (combo(f, 3, 0, i)) dmg += 14 * f.tool.flat;
     }
     const q = tick ? 0.4 : 1;
     if (e.push) {
@@ -818,6 +1439,8 @@
         if (combo(f, 2, 12, i)) B.blind = Math.max(B.blind, 1.3);
       }
       B.wet = Math.max(B.wet, 2 + e.wet * 1.5);
+      if (B.leaf > 0) bloom(f, i);
+      if (B.dustT > 0) mud(f, i);
     }
     if (e.burn) {
       if (B.ice > 0) {
@@ -836,8 +1459,45 @@
         B.burn = Math.max(B.burn, 1.9 * e.burn);
         B.burnT = 3;
         B.bi = i;
+        if (B.leaf >= 1) wildfire(f, i);
       }
     }
+    if (e.leaf) {
+      if (B.burnT > 0) {
+        B.leaf = Math.max(B.leaf, 1);
+        wildfire(f, i);
+      } else {
+        B.leaf = Math.min(6, B.leaf + e.leaf * q * 0.8);
+        B.leafT = 5;
+        B.li = i;
+        if (B.wet > 0) bloom(f, i);
+      }
+    }
+    if (e.earth) {
+      B.dust = Math.max(B.dust, e.earth);
+      B.dustT = 4;
+      if (B.wet > 0) mud(f, i);
+    }
+    if (e.wind) {
+      P.cd[0] *= 1 - 0.1 * e.wind * q;
+      P.cd[1] *= 1 - 0.1 * e.wind * q;
+      if (B.burnT > 0 && combo(f, 10, 8, i)) {
+        B.burn *= 1.3;
+        B.burnT = 3;
+      }
+    }
+    if (e.light) {
+      B.glow = 3;
+      if (i < 2) P.sp = Math.min(1, P.sp + 0.012 * e.light * q);
+      if (B.darkT > 0) eclipse(f, i);
+    }
+    if (e.dark) {
+      B.dark = Math.max(B.dark, e.dark);
+      B.darkT = 2.6;
+      B.oi = i;
+      if (B.glow > 0) eclipse(f, i);
+    }
+    if (B.darkT > 0) B.owed += dmg * 0.12 * B.dark;
     if (e.poison) {
       if (B.burnT > 0 && B.wait[4] <= 0) combo(f, 4, 6 + 4 * e.poison * q, i);
       else {
@@ -893,10 +1553,191 @@
       P.hp = Math.min(P.max, P.hp + 1.6 * e.heal * (tick ? 0.6 : 1));
       f.loud && say(f, 'heal', { v: 1.6 * e.heal });
     }
+    for (let k = 0; k < 3; k++) if (k !== i) P.tally[k] += tick ? 0.3 : 1;
     f.loud && say(f, 'hit', { x: B.x + dx * 0.7, y: B.y + dy * 0.7, v: dmg, e, tick, i });
     chip(f, dmg, i);
     return true;
   }
+  // What two elements do together.
+  function wildfire(f, i) {
+    const B = f.B,
+      n = B.leaf;
+    if (!combo(f, 6, 5 + 2 * n, i)) return;
+    B.leaf = 0;
+    B.burn = Math.max(B.burn, 3 * f.tool.flat);
+    B.burnT = 3;
+    B.bi = i;
+  }
+  function bloom(f, i) {
+    const B = f.B,
+      P = f.P;
+    if (!combo(f, 7, 5 + 1.5 * B.leaf, i)) return;
+    B.wet = 0;
+    P.hp = Math.min(P.max, P.hp + 3);
+    f.loud && say(f, 'heal', { v: 3 });
+  }
+  function mud(f, i) {
+    const B = f.B;
+    if (!combo(f, 8, 8, i)) return;
+    B.wet = 0;
+    B.root = Math.max(B.root, 1.5);
+  }
+  function eclipse(f, i) {
+    const B = f.B;
+    if (!combo(f, 9, 15, i)) return;
+    B.glow = B.darkT = 0;
+    B.blind = Math.max(B.blind, 1.2);
+  }
+
+  // ---------------------------------------------------------------- laws: the one rule a tool made of an idea changes
+  const LUCKY = [0, 0.4, 1, 1.4, 2, 3];
+  function lawHit(f, dmg, e, i, tick) {
+    const L = f.law,
+      P = f.P,
+      B = f.B,
+      w = tick ? 0.35 : 1;
+    switch (f.tool.law) {
+      case 'chance': {
+        const k = LUCKY[Math.floor(f.rand() * 6)];
+        f.loud && !tick && say(f, 'law', { law: 'chance', v: k, x: B.x, y: B.y });
+        return dmg * k;
+      }
+      case 'interest':
+        L.n = Math.min(40, L.n + w);
+        return dmg * 0.75 * 1.032 ** L.n;
+      case 'equal':
+        if (P.hp / P.max < B.hp / B.max) {
+          P.hp = Math.min(P.max, P.hp + dmg * 0.13);
+          return dmg * 1.3;
+        }
+        return dmg * 0.8;
+      case 'oblivion':
+        if (f.fog <= 0 && (L.n += w) >= 5) {
+          L.n = 0;
+          f.fog = 2.6;
+          f.loud && say(f, 'law', { law: 'oblivion', x: B.x, y: B.y });
+        }
+        return dmg;
+      case 'fate':
+        if (!tick && L.t <= 0 && B.sk && B.sk.ph === 0 && B.sk.n && B.sk.n <= ATK) {
+          f.loud && say(f, 'law', { law: 'fate', n: B.sk.n, x: B.x, y: B.y });
+          endSkill(f);
+          L.t = 4;
+          return dmg * 1.5;
+        }
+        return dmg;
+      case 'love':
+        L.n = Math.min(24, L.n + w);
+        return dmg;
+      case 'doom':
+        L.sum = (L.sum || 0) + dmg;
+        if ((L.n += w) >= 10) {
+          // heavy when the ten blows were heavy: a tool with many small hits must not win by counting
+          const end = 4 + Math.min(36, L.sum * 0.42);
+          L.n = L.sum = 0;
+          f.loud && say(f, 'law', { law: 'doom', x: B.x, y: B.y });
+          return dmg + end;
+        }
+        return dmg;
+    }
+    return dmg;
+  }
+  // The boss's blow lands. Returns how much of it is left; below zero, it never happened.
+  function lawHurt(f, dmg) {
+    const L = f.law,
+      P = f.P;
+    switch (f.tool.law) {
+      case 'void':
+        if (L.t > 0) return dmg;
+        L.t = 7;
+        P.inv = 0.4;
+        f.loud && say(f, 'law', { law: 'void', x: P.x, y: P.y });
+        return -1;
+      case 'rewind': {
+        if (L.t > 0) return dmg;
+        L.t = 13;
+        const o = f.n >= 89 ? ((f.n + 1) % 90) * 3 : 0,
+          H = L.back;
+        f.loud && say(f, 'law', { law: 'rewind', x: P.x, y: P.y, tx: H[o], ty: H[o + 1] });
+        P.x = H[o];
+        P.y = H[o + 1];
+        P.hp = Math.max(P.hp, H[o + 2]);
+        P.inv = 0.7;
+        return -1;
+      }
+      case 'karma':
+        L.v += dmg;
+        L.t = 2;
+        return dmg;
+      case 'interest':
+        L.n *= 0.5;
+        f.loud && say(f, 'law', { law: 'interest', x: P.x, y: P.y });
+        return dmg;
+      case 'paradox':
+        return P.act || P.do ? dmg * 0.35 : dmg;
+      case 'love':
+        return dmg * (1 - 0.022 * L.n);
+    }
+    return dmg;
+  }
+  function stepLaw(f) {
+    const L = f.law,
+      P = f.P,
+      B = f.B;
+    if (L.t > 0) L.t -= DT;
+    switch (f.tool.law) {
+      case 'void':
+        for (const o of f.ents)
+          if (o.k === 'orb' && hyp(o.x - P.x, o.y - P.y) < 1.5 && L.v <= f.t) {
+            o.life = 0;
+            L.v = f.t + 0.8;
+            f.loud && say(f, 'law', { law: 'void', x: o.x, y: o.y, small: true });
+            break;
+          }
+        break;
+      case 'rewind': {
+        const o = (f.n % 90) * 3;
+        L.back[o] = P.x;
+        L.back[o + 1] = P.y;
+        L.back[o + 2] = P.hp;
+        break;
+      }
+      case 'karma':
+        if (L.v > 0 && L.t <= 0) {
+          f.loud && say(f, 'law', { law: 'karma', v: L.v, x: B.x, y: B.y });
+          chip(f, L.v, 0);
+          L.v = 0;
+        }
+        break;
+      case 'paradox':
+        if (P.roll > 0 && L.t <= 0 && hyp(P.x - B.x, P.y - B.y) < B.r + 1.3) {
+          L.t = 0.5;
+          f.loud && say(f, 'law', { law: 'paradox', x: P.x, y: P.y });
+          hurtBoss(f, 9, {}, P.x, P.y, 0);
+        }
+        break;
+      case 'endless':
+        if (L.q && (L.q.t -= DT) <= 0 && !P.do) {
+          const q = L.q;
+          q.t = 0.3;
+          q.m *= 0.55;
+          f.loud && say(f, 'echo', { i: q.i });
+          fire(f, q.i, f.tool.acts[q.i], q.m);
+          if (++q.n >= 4) L.q = null;
+        }
+    }
+  }
+  // A mind with nothing in it: wanders, and strikes at random.
+  function lost(f) {
+    const B = f.B,
+      n = 1 + Math.floor(f.rand() * ATK);
+    return {
+      move: f.rand() < 0.25 ? Math.floor(f.rand() * 5) : B.move,
+      skill: f.rand() < 0.07 && B.cds[n] <= 0 && B.gcd <= 0 && !B.recent.includes(n) ? n : 0,
+      lead: 0,
+    };
+  }
+
   function hurtHero(f, dmg, n, sx, sy) {
     const P = f.P,
       B = f.B;
@@ -922,14 +1763,18 @@
       f.loud && say(f, 'evade', { x: P.x, y: P.y });
       return false;
     }
+    if (f.tool.law && (dmg = lawHurt(f, dmg)) < 0) return false;
     const soft = P.brace > 0;
     if (soft) dmg *= 0.5;
+    if (P.morph) dmg *= 0.7;
     if (B.weakT > 0) dmg *= 1 - 0.13 * B.weak;
     P.hp -= dmg;
+    if (n === READ) f.mem.hit = true;
     P.inv = 0.55;
+    P.hide = null;
     P.angry = true;
     P.sp = Math.min(1, P.sp + dmg / 130);
-    B.land[n]++;
+    if (n < NSK) B.land[n]++;
     const dx = P.x - sx,
       dy = P.y - sy,
       d = hyp(dx, dy) || 1;
@@ -944,13 +1789,19 @@
     }
     return true;
   }
-  function endSkill(B) {
-    const s = SK[B.sk.n],
+  function endSkill(f) {
+    const B = f.B,
+      s = f.K[B.sk.n],
       n = B.sk.n;
+    if (B.sk.read) {
+      B.gcd = 0.45 / (1 + MORE[3] * f.up[3]);
+      B.sk = null;
+      return;
+    }
     B.cds[n] = s.cd;
     if (n > GUARD) B.cds[GUARD + 1] = B.cds[GUARD + 2] = s.cd;
     if (n <= ATK) {
-      B.gcd = 0.8;
+      B.gcd = 0.8 / (1 + MORE[3] * f.up[3]);
       B.lastSk = n;
       B.recent.push(n);
       if (B.recent.length > MEM) B.recent.shift();
@@ -1009,12 +1860,31 @@
     // called when the wind-up ends
     const P = f.P,
       a = f.tool.acts[i],
-      m = boost(f, i),
       q = f.tool.quirk;
+    let m = boost(f, i);
     if (q === 'blood' && i < 2) P.hp = Math.max(1, P.hp - Math.min(4, 0.8 + a.cd * 1.1));
     if (q === 'anger' && i < 2) P.angry = false;
     if (q === 'echo' && i < 2) P.echo = { i, t: 0.5 };
     f.loud && m >= 1.3 && say(f, 'strong', { m, x: P.x, y: P.y });
+    if (P.morph && P.morph.i !== i) m *= P.morph.a.up;
+    if (f.tool.law === 'endless' && i < 2) f.law.q = { i, t: 0.3, m, n: 0 };
+    if (f.tool.law === 'vote' && i < 2) {
+      let y = 0;
+      const L = f.law,
+        p = 0.45 + 0.12 * L.n;
+      for (let k = 0; k < 5; k++) if (f.rand() < p) y++;
+      L.n = y > 2 ? 0 : L.n + 1;
+      m *= y > 2 ? 2 : 0.55;
+      f.loud && say(f, 'law', { law: 'vote', v: y, x: P.x, y: P.y });
+    }
+    if (P.hide && P.hide.i !== i) {
+      const h = P.hide,
+        d = hyp(f.B.x - P.x, f.B.y - P.y);
+      P.hide = null;
+      m *= 1.35;
+      f.loud && say(f, 'reveal', { x: P.x, y: P.y, hit: d < a.use + 1, i: h.i });
+      if (d < a.use + 1) hurtBoss(f, h.a.dmg * h.m, h.a.eff, P.x, P.y, h.i);
+    }
     fire(f, i, a, m);
     P.uses[i]++;
     P.last[i] = f.t;
@@ -1098,10 +1968,11 @@
   // Each kind of thing: one tick. (dx, dy) points at the boss, d is how far. Returns false when it is used up.
   const MOVE = {
     orb(f, e) {
-      const P = f.P;
-      e.x += e.vx * DT;
-      e.y += e.vy * DT;
-      if (hyp(P.x - e.x, P.y - e.y) < e.r + P.r && hurtHero(f, SK[3].dmg, 3, e.x, e.y)) return false;
+      const P = f.P,
+        k = f.realm ? 0.55 : 1;
+      e.x += e.vx * DT * k;
+      e.y += e.vy * DT * k;
+      if (hyp(P.x - e.x, P.y - e.y) < e.r + P.r && hurtHero(f, f.K[3].dmg, 3, e.x, e.y)) return false;
       return hyp(e.x, e.y) < R + 0.5;
     },
     ringB(f, e) {
@@ -1109,15 +1980,17 @@
       e.r += e.w * DT;
       if (!e.on && Math.abs(hyp(P.x - e.x, P.y - e.y) - e.r) < 0.22 + P.r * 0.5) {
         e.on = true;
-        hurtHero(f, SK[6].dmg, 6, e.x, e.y);
+        hurtHero(f, f.K[6].dmg, 6, e.x, e.y);
       }
-      return e.r < SK[6].range;
+      return e.r < f.K[6].range;
     },
     stamp(f, e) {
-      if (e.age < e.life - DT * 0.5) return true;
-      f.loud && say(f, 'stamp', { x: e.x, y: e.y, r: e.r });
+      if (e.age < e.life - DT) return true;
+      f.loud && say(f, 'stamp', { x: e.x, y: e.y, r: e.r, read: e.read });
       smash(f, e.x, e.y, e.r);
-      if (hyp(f.P.x - e.x, f.P.y - e.y) < e.r + f.P.r * 0.5) hurtHero(f, SK[7].dmg, 7, e.x, e.y);
+      const dmg = e.read ? (e.dmg * f.K[7].dmg) / SK[7].dmg : f.K[7].dmg;
+      if (hyp(f.P.x - e.x, f.P.y - e.y) < e.r + f.P.r * 0.5) hurtHero(f, dmg, e.read ? READ : 7, e.x, e.y);
+      if (e.read) f.mem.left--;
       return false;
     },
     shot(f, e, dx, dy, d) {
@@ -1211,7 +2084,7 @@
       const g = Math.min(1, e.age / e.life);
       e.x = e.sx + (e.tx - e.sx) * g;
       e.y = e.sy + (e.ty - e.sy) * g;
-      if (e.age < e.life - DT * 0.5) return true;
+      if (e.age < e.life - DT) return true;
       blast(f, e, e.tx, e.ty, e.a.blast);
       return false;
     },
@@ -1223,7 +2096,7 @@
       }
       e.tx = e.x;
       e.ty = e.y;
-      if (e.age < e.life - DT * 0.5) return true;
+      if (e.age < e.life - DT) return true;
       blast(f, e, e.x, e.y, e.a.blast);
       return false;
     },
@@ -1286,7 +2159,7 @@
       if (B.imm <= 1.2 && !f.over) {
         B.stun = Math.max(B.stun, 0.4);
         B.imm = Math.max(B.imm, 2);
-        if (B.sk) endSkill(B);
+        if (B.sk) endSkill(f);
       }
       f.loud && say(f, 'yank', { x: B.x, y: B.y });
       e.on = true;
@@ -1313,7 +2186,7 @@
       }
       e.x = B.x + e.sx;
       e.y = B.y + e.sy;
-      if (e.age < e.life - DT * 0.5) return true;
+      if (e.age < e.life - DT) return true;
       let n = 0;
       for (const o of f.ents) if (o.k === 'sticky' && o.on) n++;
       f.loud && say(f, 'boom', { x: e.x, y: e.y, r: 1.2, i: e.i, form: 'sticky' });
@@ -1329,7 +2202,7 @@
     },
     grow(f, e, dx, dy, d) {
       const g = (e.w = Math.min(1, e.age / e.life));
-      if (e.age < e.life - DT * 0.5 && (g < 0.25 || d > e.r * (0.6 + g) + f.B.r * 0.7 || aloft(f.B))) return true;
+      if (e.age < e.life - DT && (g < 0.25 || d > e.r * (0.6 + g) + f.B.r * 0.7 || aloft(f.B))) return true;
       blast(f, e, e.x, e.y, e.a.blast * (0.45 + 0.55 * g), e.m * (0.3 + 1.3 * g));
       return false;
     },
@@ -1355,7 +2228,7 @@
       sweepOrbs(f, e.x, e.y, e.r);
       if (d < m && !aloft(B)) {
         if (B.sk && B.sk.n === 2 && B.sk.ph === 1) {
-          endSkill(B);
+          endSkill(f);
           if (B.imm <= 0) {
             B.stun = 0.9;
             B.imm = 3;
@@ -1466,6 +2339,434 @@
       blast(f, e, e.x, e.y, e.a.blast);
       return false;
     },
+    rift(f, e, dx, dy, d) {
+      e.sx = dx / d;
+      e.sy = dy / d;
+      if (e.on || e.age < e.next) return true;
+      e.on = true;
+      e.life = e.age + 0.35;
+      const v = e.a.v,
+        s = ent(f, 'shot', e.i, e.a, e.m, e.x + e.sx * 0.4, e.y + e.sy * 0.4, e.sx * v, e.sy * v, e.a.r, (d + 2.5) / v);
+      s.homing = e.homing;
+      s.w = 3;
+      f.loud && say(f, 'rift', { x: e.x, y: e.y, i: e.i });
+      return true;
+    },
+    // A blade that hangs beside the boss, follows it, then stabs inward.
+    siege(f, e, dx, dy, d) {
+      const B = f.B,
+        c = Math.cos(e.w),
+        s = Math.sin(e.w);
+      if (e.age < e.a.warm) {
+        const x = B.x - e.tx,
+          y = B.y - e.ty,
+          g = hyp(x, y) || 1,
+          v = Math.min(g, (2.6 + 1.1 * e.homing) * DT);
+        e.tx += (x / g) * v;
+        e.ty += (y / g) * v;
+        e.x = e.tx + c * 3.1;
+        e.y = e.ty + s * 3.1;
+        return true;
+      }
+      if (!e.on) {
+        e.on = true;
+        e.vx = -c * e.a.v;
+        e.vy = -s * e.a.v;
+        e.life = e.age + 4 / e.a.v;
+        if (e.n === 0) f.loud && say(f, 'stab', { x: e.tx, y: e.ty, i: e.i });
+      }
+      e.x += e.vx * DT;
+      e.y += e.vy * DT;
+      return !(d < e.r + B.r && hurtBoss(f, e.a.dmg * e.m, e.a.eff, e.x, e.y, e.i));
+    },
+    // The far door opens behind the boss again and again; something comes out of it each time.
+    door(f, e, dx, dy, d) {
+      const B = f.B;
+      e.sx = dx / d;
+      e.sy = dy / d;
+      if (e.age < e.next) return true;
+      if (!e.on) {
+        e.on = true;
+        e.next = e.age + 0.24;
+        e.x = B.x - B.ux * (B.r + 1.25);
+        e.y = B.y - B.uy * (B.r + 1.25);
+        const r = hyp(e.x, e.y),
+          m = R - 0.4;
+        if (r > m) {
+          e.x *= m / r;
+          e.y *= m / r;
+        }
+        f.loud && say(f, 'door', { x: e.x, y: e.y, i: e.i });
+        return true;
+      }
+      e.on = false;
+      e.n++;
+      e.next = e.age + e.a.gap - 0.24;
+      f.loud && say(f, 'punch', { x: e.x, y: e.y, ux: e.sx, uy: e.sy, r: e.a.reach, i: e.i });
+      if (d < e.a.reach + B.r) hurtBoss(f, e.a.dmg * e.m, e.a.eff, e.x, e.y, e.i);
+      return true;
+    },
+    // The near door swallows shots and sends them out at the far one. The smith can walk through it too.
+    gate(f, e) {
+      const P = f.P,
+        o = f.ents.find(q => q.k === 'door' && q.life > 0);
+      if (!o) return false;
+      for (const q of f.ents)
+        if (q.k === 'orb' && q.life > 0 && hyp(q.x - e.x, q.y - e.y) < e.r + q.r + 0.15) {
+          q.life = 0;
+          const s = ent(f, 'shot', e.i, e.a, e.m * 0.8, o.x, o.y, o.sx * 12, o.sy * 12, 0.32, 1);
+          s.homing = 2;
+          s.w = 3;
+          f.loud && say(f, 'swallow', { x: e.x, y: e.y, tx: o.x, ty: o.y });
+        }
+      if (e.age > e.next && e.age > 0.5 && !P.air && hyp(P.x - e.x, P.y - e.y) < e.r * 0.75) {
+        e.next = e.age + 1.6;
+        f.loud && say(f, 'warp', { x: P.x, y: P.y });
+        P.x = o.x;
+        P.y = o.y;
+        P.inv = Math.max(P.inv, 0.45);
+      }
+      return true;
+    },
+    clone(f, e, dx, dy, d) {
+      if (e.age < e.next) {
+        const g = Math.min(1, e.age * 7);
+        e.x = e.sx + (e.tx - e.sx) * g;
+        e.y = e.sy + (e.ty - e.sy) * g;
+        return true;
+      }
+      if (!e.on) {
+        e.vx = (dx / d) * e.a.v;
+        e.vy = (dy / d) * e.a.v;
+      }
+      e.x += e.vx * DT;
+      e.y += e.vy * DT;
+      if (!e.on && d < e.r + f.B.r && hurtBoss(f, e.a.dmg * e.m, e.a.eff, e.x, e.y, e.i)) {
+        e.on = true;
+        e.life = e.age + 0.22;
+        f.loud && say(f, 'slice', { x: e.x, y: e.y, ux: e.vx, uy: e.vy, i: e.i });
+      }
+      return true;
+    },
+    // Cuts that open some time after the blade has passed.
+    cut(f, e) {
+      const B = f.B;
+      e.x = B.x;
+      e.y = B.y;
+      if (e.age < e.next) return true;
+      e.next = e.age + 0.055;
+      e.n++;
+      f.loud && say(f, 'cut', { x: B.x, y: B.y, n: e.n, i: e.i });
+      hurtBoss(f, e.a.dmg * e.m, e.n === 1 || e.a.count < 4 ? e.a.eff : {}, e.sx + B.x, e.sy + B.y, e.i, e.n > 1);
+      return e.n < e.a.count;
+    },
+    giant(f, e) {
+      const P = f.P,
+        B = f.B,
+        a = e.a;
+      const w = P.fy < 0 ? 2.7 : -2.7; // on the left of the smith as seen on the screen
+      e.x += (P.x - P.fx * 0.6 + P.fy * w - e.x) * 0.2;
+      e.y += (P.y - P.fy * 0.6 - P.fx * w - e.y) * 0.2;
+      if (e.age < e.next) return true;
+      if (!e.on) {
+        e.on = true;
+        e.next = e.age + a.fall;
+        e.tx = B.x;
+        e.ty = B.y;
+        return true;
+      }
+      e.on = false;
+      e.n++;
+      e.next = e.age + a.gap - a.fall;
+      f.loud && say(f, 'quake', { x: e.tx, y: e.ty, r: a.blast, i: e.i });
+      blast(f, e, e.tx, e.ty, a.blast);
+      return e.n < a.n || ((e.life = Math.min(e.life, e.age + 0.4)), true);
+    },
+    spike(f, e, dx, dy, d) {
+      if (e.on || e.age < e.next) return true;
+      e.on = true;
+      e.life = e.age + 0.6;
+      f.loud && say(f, 'spike', { x: e.x, y: e.y, r: e.r, i: e.i });
+      if (f.groups[e.w] < 3 && d < e.r + f.B.r * 0.8 && hurtBoss(f, e.a.dmg * e.m, e.a.eff, e.x, e.y, e.i)) f.groups[e.w]++;
+      return true;
+    },
+    hole(f, e, dx, dy, d) {
+      const B = f.B;
+      sweepOrbs(f, e.x, e.y, e.r);
+      if (!aloft(B) && d < e.r * 3) {
+        const k = d > 0.5 ? 0.75 * (1 - d / (e.r * 4)) : 0;
+        B.kx -= (dx / d) * k;
+        B.ky -= (dy / d) * k;
+        if (e.age > e.next && d < e.r + B.r) {
+          e.next = e.age + 0.35;
+          hurtBoss(f, (e.a.dmg * e.m * 0.5 * 0.35) / e.a.life, e.a.eff, e.x, e.y, e.i, true);
+        }
+      }
+      if (e.age < e.life - DT) return true;
+      f.loud && say(f, 'crush', { x: e.x, y: e.y, r: e.a.blast, i: e.i });
+      blast(f, e, e.x, e.y, e.a.blast, e.m * 0.95);
+      return false;
+    },
+    // Damage grows with the way it has come.
+    snipe(f, e, dx, dy, d) {
+      if (e.homing) steer(e, dx / d, dy / d, 0.8 * e.homing);
+      e.x += e.vx * DT;
+      e.y += e.vy * DT;
+      const k = clamp((hyp(e.x - e.sx, e.y - e.sy) - 1.5) / 5.5, 0, 1);
+      e.w = k;
+      return !(d < e.r + f.B.r && hurtBoss(f, e.a.dmg * e.m * (0.5 + 1.1 * k), e.a.eff, e.x, e.y, e.i));
+    },
+    streak(f, e, dx, dy, d) {
+      const P = f.P;
+      if (e.homing) steer(e, dx / d, dy / d, 1.5 * e.homing);
+      e.x += e.vx * DT;
+      e.y += e.vy * DT;
+      if (!(d < e.r + f.B.r && hurtBoss(f, e.a.dmg * e.m, e.a.eff, e.x, e.y, e.i))) return true;
+      if (e.n < 3 && P.step[e.i] === e.n) {
+        P.step[e.i] = e.n + 1;
+        P.stepT[e.i] = f.t;
+        f.loud && say(f, 'lead', { n: e.n + 1, i: e.i });
+      }
+      return false;
+    },
+    flip(f, e, dx, dy, d) {
+      if (e.homing) steer(e, dx / d, dy / d, 1.5 * e.homing);
+      e.x += e.vx * DT;
+      e.y += e.vy * DT;
+      if (!(d < e.r + f.B.r && hurtBoss(f, e.a.dmg * e.m, e.a.eff, e.x, e.y, e.i))) return true;
+      f.P.mode[e.i] = 2;
+      return false;
+    },
+    reclaim(f, e, dx, dy, d) {
+      const P = f.P;
+      if (!e.on) {
+        if (e.homing) steer(e, dx / d, dy / d, 1.5 * e.homing);
+        e.x += e.vx * DT;
+        e.y += e.vy * DT;
+        const hit = d < e.r + f.B.r && hurtBoss(f, e.a.dmg * e.m, e.a.eff, e.x, e.y, e.i);
+        if (hit || e.age >= e.life - 2 * DT || hyp(e.x, e.y) > R - 0.4) {
+          // it springs back a little way towards the smith
+          const px = P.x - e.x,
+            py = P.y - e.y,
+            pd = hyp(px, py) || 1,
+            q = hit ? clamp(pd * 0.55, 0.9, 2.4) : 0.3,
+            s = hit ? (f.rand() - 0.5) * 2.4 : 0;
+          e.on = e.set = true;
+          e.sx = e.x;
+          e.sy = e.y;
+          e.tx = e.x + (px / pd) * q - (py / pd) * s;
+          e.ty = e.y + (py / pd) * q + (px / pd) * s;
+          const r = hyp(e.tx, e.ty);
+          if (r > R - 0.8) {
+            e.tx *= (R - 0.8) / r;
+            e.ty *= (R - 0.8) / r;
+          }
+          e.vx = e.vy = 0;
+          e.next = e.age + 0.36;
+          e.life = e.age + 5.5;
+        }
+        return true;
+      }
+      const g = clamp(1 - (e.next - e.age) / 0.36, 0, 1);
+      e.x = e.sx + (e.tx - e.sx) * g;
+      e.y = e.sy + (e.ty - e.sy) * g;
+      if (g < 1 || hyp(P.x - e.x, P.y - e.y) > 0.95) return true;
+      if (e.i < 2) P.cd[e.i] = Math.min(P.cd[e.i], 0.04);
+      else P.sp = Math.min(1, P.sp + 0.1);
+      f.loud && say(f, 'pick', { x: e.x, y: e.y, i: e.i });
+      return false;
+    },
+    converge(f, e, dx, dy, d) {
+      const g = Math.min(1, e.age / e.life),
+        u = 1 - g;
+      if (g < 0.85) {
+        const x = f.B.x - e.tx,
+          y = f.B.y - e.ty,
+          q = hyp(x, y) || 1,
+          v = Math.min(q, (0.9 + 1.4 * e.homing) * DT);
+        e.tx += (x / q) * v;
+        e.ty += (y / q) * v;
+      }
+      const lx = e.tx - e.sx,
+        ly = e.ty - e.sy,
+        l = hyp(lx, ly) || 1,
+        cx = e.sx + lx * 0.45 - (ly / l) * e.w,
+        cy = e.sy + ly * 0.45 + (lx / l) * e.w,
+        x = u * u * e.sx + 2 * u * g * cx + g * g * e.tx,
+        y = u * u * e.sy + 2 * u * g * cy + g * g * e.ty;
+      e.vx = (x - e.x) / DT;
+      e.vy = (y - e.y) / DT;
+      e.x = x;
+      e.y = y;
+      if (!e.ret && d < e.r + f.B.r && hurtBoss(f, e.a.dmg * e.m * 0.45, e.a.eff, e.x, e.y, e.i)) e.ret = true;
+      if (e.age < e.life - DT) return true;
+      if (e.n === 0) blast(f, e, e.tx, e.ty, e.a.blast, e.m * 0.85);
+      return false;
+    },
+    cross(f, e) {
+      const g = Math.min(1, e.age / e.life),
+        B = f.B,
+        a = e.a;
+      e.x = e.sx + (e.tx - e.sx) * g;
+      e.y = e.sy + (e.ty - e.sy) * g;
+      if (e.age < e.life - DT) return true;
+      const x = B.x - e.tx,
+        y = B.y - e.ty,
+        c = Math.cos(e.w),
+        s = Math.sin(e.w),
+        u = Math.abs(x * c + y * s),
+        v = Math.abs(y * c - x * s),
+        w = a.wide + B.r * 0.65,
+        l = a.reach + B.r * 0.65;
+      f.loud && say(f, 'cross', { x: e.tx, y: e.ty, r: a.reach, w: a.wide, an: e.w, i: e.i });
+      if ((u < l && v < w) || (v < l && u < w)) hurtBoss(f, a.dmg * e.m * (u < w && v < w ? 1.3 : 0.9), a.eff, e.tx, e.ty, e.i);
+      return false;
+    },
+    // Waits on the floor until the smith gives the sign, or until its time is up.
+    mine(f, e) {
+      if (!e.on) {
+        const g = Math.min(1, e.age / 0.34);
+        e.x = e.sx + (e.tx - e.sx) * g;
+        e.y = e.sy + (e.ty - e.sy) * g;
+        if (g < 1) return true;
+        e.on = e.set = true;
+        return true;
+      }
+      if (!e.ret && e.age < e.life - DT) return true;
+      blast(f, e, e.x, e.y, e.a.blast);
+      return false;
+    },
+    // Follows a boss that has been sent flying: the edge of the room does the rest.
+    knock(f, e) {
+      const B = f.B,
+        r = hyp(B.x, B.y);
+      e.x = B.x;
+      e.y = B.y;
+      if (aloft(B)) return false;
+      if (r < R - B.r - 0.06 || e.age < 0.05 || B.kx * B.x + B.ky * B.y < 1.5 * r) return true;
+      f.loud && say(f, 'crash', { x: (B.x / r) * R, y: (B.y / r) * R, i: e.i });
+      hurtBoss(f, e.a.dmg * e.m * 0.8, {}, B.x * 1.2, B.y * 1.2, e.i);
+      daze(f, 0.8);
+      return false;
+    },
+    swell(f, e, dx, dy, d) {
+      const g = (e.w = Math.min(1, e.age / 1.3)),
+        B = f.B;
+      steer(e, dx / d, dy / d, 0.5 + 0.9 * e.homing);
+      e.x += e.vx * DT;
+      e.y += e.vy * DT;
+      e.r = 0.32 + (e.a.r - 0.32) * g;
+      sweepOrbs(f, e.x, e.y, e.r);
+      if (e.age < e.life - DT && (d > e.r + B.r || aloft(B))) return true;
+      if (blast(f, e, e.x, e.y, e.r + 0.7, e.m * (0.45 + 0.85 * g)) && g > 0.8) B.root = Math.max(B.root, 0.9);
+      return false;
+    },
+    swap(f, e, dx, dy, d) {
+      const P = f.P,
+        B = f.B;
+      if (e.homing) steer(e, dx / d, dy / d, 1.5 * e.homing);
+      e.x += e.vx * DT;
+      e.y += e.vy * DT;
+      if (!(d < e.r + B.r && hurtBoss(f, e.a.dmg * e.m, e.a.eff, e.x, e.y, e.i))) return true;
+      if (P.air > 0 || f.over) return false;
+      f.loud && say(f, 'swap', { x: P.x, y: P.y, tx: B.x, ty: B.y, i: e.i });
+      const x = P.x,
+        y = P.y;
+      P.x = B.x;
+      P.y = B.y;
+      B.x = x;
+      B.y = y;
+      P.inv = Math.max(P.inv, 0.45);
+      daze(f, 0.4);
+      return false;
+    },
+    // One cut for each blow landed since the last time.
+    reckon(f, e) {
+      const B = f.B;
+      e.x = B.x;
+      e.y = B.y;
+      if (e.age < e.next) return true;
+      e.next = e.age + 0.07;
+      e.n++;
+      const an = e.n * 2.4;
+      f.loud && say(f, 'cut', { x: B.x, y: B.y, n: e.n, i: e.i, all: e.w });
+      hurtBoss(f, e.a.dmg * e.m, e.n === 1 ? e.a.eff : {}, B.x + Math.cos(an), B.y + Math.sin(an), e.i, e.n > 1);
+      return e.n < e.w;
+    },
+    // Shut in; what it suffers inside comes back with the burst.
+    cocoon(f, e, dx, dy, d) {
+      const B = f.B,
+        a = e.a;
+      if (!e.on) {
+        if (e.homing) steer(e, dx / d, dy / d, 1.5 * e.homing);
+        e.x += e.vx * DT;
+        e.y += e.vy * DT;
+        if (d < e.r + B.r && !aloft(B)) {
+          e.on = true;
+          e.vx = e.vy = 0;
+          e.life = e.age + a.life;
+          e.w = B.hp;
+          if (!daze(f, a.life)) B.root = Math.max(B.root, a.life);
+          f.loud && say(f, 'wrap', { x: B.x, y: B.y, d: a.life, i: e.i });
+        }
+        return true;
+      }
+      e.x = B.x;
+      e.y = B.y;
+      if (e.age < e.life - DT) return true;
+      const v = a.dmg * e.m;
+      f.loud && say(f, 'boom', { x: B.x, y: B.y, r: 2, i: e.i, form: 'cocoon' });
+      hurtBoss(f, v + Math.min(v * 0.7, Math.max(0, e.w - B.hp) * 0.4), a.eff, B.x - B.ux, B.y - B.uy, e.i);
+      return false;
+    },
+    // Something huge crosses the room, and comes back from another side.
+    train(f, e) {
+      const B = f.B,
+        a = e.a,
+        c = Math.cos(e.w),
+        s = Math.sin(e.w);
+      if (!e.on) {
+        if (e.next - e.age > 0.08) {
+          e.tx = B.x;
+          e.ty = B.y;
+        }
+        e.x = e.tx - c * (R + 1.5);
+        e.y = e.ty - s * (R + 1.5);
+        if (e.age < e.next) return true;
+        e.on = true;
+        e.vx = c * a.v;
+        e.vy = s * a.v;
+        f.loud && say(f, 'train', { x: e.tx, y: e.ty, ux: c, uy: s, w: a.wide, i: e.i });
+      }
+      e.x += e.vx * DT;
+      e.y += e.vy * DT;
+      const x = B.x - e.x,
+        y = B.y - e.y;
+      if (!e.ret && Math.abs(x * c + y * s) < 1.8 && Math.abs(y * c - x * s) < a.wide + B.r * 0.6)
+        e.ret = hurtBoss(f, a.dmg * e.m, a.eff, e.x, e.y, e.i);
+      if ((e.age - e.next) * a.v < 2 * R + 7) return true;
+      if (++e.n >= a.n) return false;
+      e.on = e.ret = false;
+      e.vx = e.vy = 0;
+      e.w += 1.9 + f.rand() * 0.7;
+      e.next = e.age + 0.42;
+      return true;
+    },
+    pillar(f, e, dx, dy, d) {
+      if (e.age < 0.45) return true;
+      const v = Math.min(d, e.a.v * DT);
+      if (d > 0.05) {
+        e.x += (dx / d) * v;
+        e.y += (dy / d) * v;
+      }
+      e.vx = (dx / d) * e.a.v;
+      e.vy = (dy / d) * e.a.v;
+      if (e.age > e.next) {
+        e.next = e.age + 0.13;
+        if (d < e.r + f.B.r * 0.6) hurtBoss(f, e.a.dmg * e.m, e.a.eff, e.x, e.y, e.i, true);
+      }
+      return true;
+    },
   };
   function stepEnts(f) {
     const B = f.B,
@@ -1475,6 +2776,10 @@
     if (B.sk && B.sk.n === 2 && B.sk.ph === 1) smash(f, B.x, B.y, B.r + 0.3);
     for (let q = 0; q < L.length; q++) {
       const e = L[q];
+      if (e.foe && f.halt > 0) {
+        L[w++] = e;
+        continue;
+      }
       e.age += DT;
       const dx = B.x - e.x,
         dy = B.y - e.y,
@@ -1690,8 +2995,339 @@
       f.loud && say(f, 'mimic', { n: f.B.lastSk });
       fire(f, i, Object.assign({}, a, s), m * (s.k || 1));
     },
+    volley(f, i, a, m, fx, fy) {
+      const P = f.P;
+      for (let k = 0; k < a.count; k++) {
+        const row = Math.floor(k / 8),
+          wide = Math.min(8, a.count - row * 8),
+          q = (k % 8) - (wide - 1) / 2,
+          b = 1.1 + (k % 2) * 0.55 + row * 0.5,
+          e = ent(f, 'rift', i, a, m, P.x - fx * b - fy * q * 0.95, P.y - fy * b + fx * q * 0.95, 0, 0, 0.5, 9);
+        e.next = a.warm + ((k * 11) % a.count) * a.gap;
+        e.homing = a.homing;
+        e.n = k;
+      }
+    },
+    siege(f, i, a, m) {
+      const B = f.B,
+        z = f.rand() * 6.28;
+      for (let k = 0; k < a.count; k++) {
+        const e = ent(f, 'siege', i, a, m, B.x, B.y, 0, 0, a.r, 9);
+        e.w = z + ((k % a.ring) + (k < a.ring ? 0 : 0.5)) * (6.283 / a.ring);
+        e.tx = B.x;
+        e.ty = B.y;
+        e.x = B.x + Math.cos(e.w) * 3.1;
+        e.y = B.y + Math.sin(e.w) * 3.1;
+        e.homing = a.homing;
+        e.n = k;
+      }
+    },
+    portal(f, i, a, m, fx, fy) {
+      for (const e of f.ents) if (e.k === 'door' || e.k === 'gate') e.life = 0;
+      const P = f.P,
+        g = ent(f, 'gate', i, a, m, P.x + fx * 1.5, P.y + fy * 1.5, 0, 0, a.r, a.life),
+        o = ent(f, 'door', i, a, m, f.B.x - f.B.ux * 2, f.B.y - f.B.uy * 2, 0, 0, a.r, a.life);
+      g.set = true;
+      g.next = 0.5;
+      o.next = 0.15;
+    },
+    laser(f, i, a, m) {
+      const P = f.P;
+      P.do = { k: 'laser', i, a, m, t: 0, next: a.warm, n: 0, x: P.fx, y: P.fy };
+      f.loud && say(f, 'gather', { x: P.x, y: P.y, d: a.warm });
+    },
+    rush(f, i, a, m, fx, fy) {
+      const P = f.P;
+      for (let k = 0; k < a.count; k++) {
+        const q = k - (a.count - 1) / 2,
+          b = 0.5 - Math.abs(q) * 0.25,
+          e = ent(f, 'clone', i, a, m, P.x, P.y, 0, 0, a.r, 2.4);
+        e.sx = P.x;
+        e.sy = P.y;
+        e.tx = P.x + fx * b - fy * q * 0.95;
+        e.ty = P.y + fy * b + fx * q * 0.95;
+        e.next = 0.22 + k * 0.13;
+      }
+    },
+    iai(f, i, a, m, fx, fy, d) {
+      const P = f.P,
+        q = Math.min(a.range, d + f.B.r + 1.2),
+        x = P.x + fx * q,
+        y = P.y + fy * q,
+        r = hyp(x, y),
+        k = r > R - 0.5 ? (R - 0.5) / r : 1;
+      P.do = { k: 'iai', i, a, m, t: 0, x: P.x, y: P.y, tx: x * k, ty: y * k, next: 0, n: 0, hit: d < a.range + f.B.r * 0.5 };
+      P.inv = Math.max(P.inv, a.dur + 0.3);
+    },
+    giant(f, i, a, m, fx, fy) {
+      for (const e of f.ents) if (e.k === 'giant') e.life = 0;
+      const w = fy < 0 ? 2.7 : -2.7;
+      ent(f, 'giant', i, a, m, f.P.x - fx * 0.6 + fy * w, f.P.y - fy * 0.6 - fx * w, 0, 0, 1.2, a.life + 1).next = 0.35;
+    },
+    erupt(f, i, a, m, fx, fy) {
+      const P = f.P;
+      f.groups = f.groups || [];
+      const g = f.groups.push(0) - 1; // all rows together land at most three blows
+      for (let l = 0; l < a.count; l++) {
+        const an = (l - (a.count - 1) / 2) * 0.42,
+          c = Math.cos(an),
+          s = Math.sin(an),
+          x = fx * c - fy * s,
+          y = fx * s + fy * c;
+        for (let k = 0; k < a.n; k++) {
+          const q = 1.1 + ((a.range - 1.1) * (k + 0.5)) / a.n,
+            e = ent(f, 'spike', i, a, m, P.x + x * q, P.y + y * q, 0, 0, a.blast, 5);
+          if (hyp(e.x, e.y) > R) e.life = 0;
+          e.next = 0.06 + k * a.gap;
+          e.w = g;
+          e.n = k;
+        }
+      }
+    },
+    hole(f, i, a, m, fx, fy, d) {
+      const q = Math.min(d, a.range);
+      ent(f, 'hole', i, a, m, f.P.x + fx * q, f.P.y + fy * q, 0, 0, a.r, a.life).set = true;
+      only(f, 'hole', 1);
+    },
+    realm(f, i, a, m) {
+      f.realm = { i, a, m, t: 0, next: 0.3 };
+      f.loud && say(f, 'realm', { x: f.P.x, y: f.P.y, i });
+    },
+    morph(f, i, a, m) {
+      const P = f.P;
+      P.morph = { i, a, m, t: 0, next: 0.4 };
+      P.haste = a.dur;
+      P.hs = a.haste;
+      P.inv = Math.max(P.inv, 0.5);
+      f.loud && say(f, 'morph', { x: P.x, y: P.y, i });
+    },
+    stop(f, i, a, m) {
+      if (f.halt > 0) return;
+      f.halt = a.dur;
+      f.loud && say(f, 'halt', { x: f.P.x, y: f.P.y, d: a.dur, i });
+      hurtBoss(f, a.dmg * m, a.eff, f.P.x, f.P.y, i);
+    },
+    scatter(f, i, a, m, fx, fy) {
+      for (let q = 0; q < a.count; q++) {
+        const an = ((q + 0.5) / a.count - 0.5) * 2 * a.arc + (f.rand() - 0.5) * 0.08,
+          c = Math.cos(an),
+          s = Math.sin(an),
+          e = shoot(f, i, a, m, fx * c - fy * s, fx * s + fy * c, a.v * (0.85 + f.rand() * 0.3));
+        e.w = 1;
+      }
+    },
+    snipe(f, i, a, m, fx, fy) {
+      const e = shoot(f, i, a, m, fx, fy, a.v, a.r, a.range, 'snipe');
+      e.sx = e.x;
+      e.sy = e.y;
+    },
+    streak(f, i, a, m, fx, fy) {
+      const P = f.P,
+        n = i === 2 ? 3 : f.t - P.stepT[i] > 4 ? 0 : P.step[i],
+        put = (an, big) => {
+          const c = Math.cos(an),
+            s = Math.sin(an),
+            e = shoot(f, i, a, m, fx * c - fy * s, fx * s + fy * c, a.v, a.r * (big ? 2.3 : 1), a.range, 'streak');
+          e.n = n;
+          if (big) e.m = m * 2.5;
+        };
+      P.step[i] = n === 3 ? 0 : n;
+      if (n < 3) for (let q = 0; q <= n; q++) put((q - n / 2) * 0.2);
+      else put(0, true);
+      if (i === 2) for (const q of [-0.4, -0.2, 0.2, 0.4]) put(q);
+    },
+    reclaim(f, i, a, m, fx, fy) {
+      fan(f, i, a, m, fx, fy, 'reclaim');
+      only(f, 'reclaim', 6);
+    },
+    converge(f, i, a, m, fx, fy, d) {
+      const P = f.P,
+        q = Math.min(d, a.range);
+      for (let k = 0; k < a.count * 2; k++) {
+        const e = ent(f, 'converge', i, a, m, P.x, P.y, 0, 0, a.r, q / a.v + 0.16 + (k >> 1) * 0.16);
+        e.sx = P.x;
+        e.sy = P.y;
+        e.tx = P.x + fx * q;
+        e.ty = P.y + fy * q;
+        e.w = (k & 1 ? 1 : -1) * (2.4 + (k >> 1) * 1.1);
+        e.n = k & 1;
+        e.homing = a.homing;
+      }
+    },
+    cross(f, i, a, m, fx, fy, d) {
+      const P = f.P,
+        q = Math.min(d, a.range);
+      for (let k = 0; k < a.count; k++) {
+        const z = k ? 0.9 : 0,
+          an = f.rand() * 6.28,
+          e = ent(f, 'cross', i, a, m, P.x, P.y, 0, 0, 0.32, a.fly + k * 0.3);
+        e.sx = P.x;
+        e.sy = P.y;
+        e.tx = P.x + fx * q + Math.cos(an) * z;
+        e.ty = P.y + fy * q + Math.sin(an) * z;
+        e.w = ((P.uses[i] + k) % 2) * 0.7854;
+      }
+    },
+    flip(f, i, a, m, fx, fy, d) {
+      const P = f.P,
+        near = d < a.range + f.B.r,
+        up = P.mode[i] > 0 && P.mode[i] !== (near ? 1 : 2);
+      m *= up ? 1.6 : 0.85;
+      f.loud && say(f, 'flip', { near, up, x: P.x, y: P.y, fx: P.fx, fy: P.fy, r: a.range, i });
+      if (!near) shoot(f, i, a, m, fx, fy, a.v, a.r, a.reach, 'flip').n = up ? 1 : 0;
+      else if (hurtBoss(f, a.dmg * 1.15 * m, a.eff, P.x, P.y, i)) P.mode[i] = 1;
+    },
+    latch(f, i, a, m, fx, fy, d) {
+      const P = f.P;
+      P.do = {
+        k: 'latch',
+        i,
+        a,
+        m,
+        t: 0,
+        x: P.x,
+        y: P.y,
+        sx: -fx,
+        sy: -fy,
+        tx: 0,
+        ty: 0,
+        ph: 0,
+        ok: d < a.range + f.B.r,
+        next: 0,
+        n: 0,
+      };
+      P.air = 0.3;
+    },
+    remote(f, i, a, m, fx, fy, d) {
+      const B = f.B,
+        P = f.P;
+      if (i < 2) {
+        const L = f.ents.filter(e => e.k === 'mine' && e.i === i && e.on && e.life > 0);
+        if (L.some(e => hyp(B.x - e.x, B.y - e.y) < a.blast + B.r * 0.6)) {
+          for (const e of L) {
+            e.ret = true;
+            e.m = m * (1 + 0.15 * (L.length - 1));
+          }
+          P.cd[i] = a.cd * 0.8;
+          f.loud && say(f, 'signal', { x: P.x, y: P.y, n: L.length, i });
+          return;
+        }
+      }
+      const q = Math.min(d, a.range);
+      for (let k = 0; k < a.count; k++) {
+        const an = (k / a.count) * 6.28 + f.rand(),
+          z = a.count > 1 ? 1 : 0,
+          e = ent(f, 'mine', i, a, m, P.x, P.y, 0, 0, 0.3, a.life + k * 0.08);
+        e.sx = P.x;
+        e.sy = P.y;
+        e.tx = clamp(P.x + fx * q + B.vx * 0.2 + Math.cos(an) * z, 0.6 - R, R - 0.6);
+        e.ty = clamp(P.y + fy * q + B.vy * 0.2 + Math.sin(an) * z, 0.6 - R, R - 0.6);
+      }
+      only(f, 'mine', 8);
+    },
+    knock(f, i, a, m, fx, fy, d) {
+      const B = f.B;
+      if (d > a.range + B.r || !hurtBoss(f, a.dmg * m, a.eff, f.P.x, f.P.y, i) || f.over) return;
+      const k = a.kick * (B.sk && B.sk.n === GUARD && B.sk.ph === 1 ? 0.4 : 1);
+      B.kx += fx * k;
+      B.ky += fy * k;
+      ent(f, 'knock', i, a, m, B.x, B.y, 0, 0, 0.5, 0.9);
+      f.loud && say(f, 'fling', { x: B.x, y: B.y, fx, fy, i });
+    },
+    swell(f, i, a, m, fx, fy) {
+      for (let k = 0; k < a.count; k++) {
+        const an = (k - (a.count - 1) / 2) * 0.55,
+          c = Math.cos(an),
+          s = Math.sin(an);
+        shoot(f, i, a, m, fx * c - fy * s, fx * s + fy * c, a.v, 0.32, a.range, 'swell');
+      }
+      only(f, 'swell', 5);
+    },
+    burrow(f, i, a, m) {
+      const P = f.P;
+      P.do = { k: 'burrow', i, a, m, t: 0, next: 0, n: 0 };
+      P.air = 0.1;
+      f.loud && say(f, 'dig', { x: P.x, y: P.y, i });
+    },
+    swap(f, i, a, m, fx, fy) {
+      shoot(f, i, a, m, fx, fy, a.v, a.r, a.range, 'swap');
+    },
+    hops(f, i, a, m, fx, fy, d) {
+      const P = f.P;
+      P.do = { k: 'hops', i, a, m, t: 0, x: P.x, y: P.y, tx: P.x, ty: P.y, w: Math.atan2(-fy, -fx), next: 0, n: 0 };
+      P.air = 0.1;
+      corner(f, P.do);
+    },
+    pinball(f, i, a, m, fx, fy) {
+      f.P.do = { k: 'pinball', i, a, m, t: 0, x: fx, y: fy, v: a.v, next: 0, n: 0 };
+    },
+    reckon(f, i, a, m) {
+      const P = f.P,
+        e = ent(f, 'reckon', i, a, m, f.B.x, f.B.y, 0, 0, 0.5, 9);
+      e.w = clamp(Math.round(P.tally[i]), 4, 15);
+      e.next = 0.4;
+      P.tally[i] = 0;
+      f.loud && say(f, 'reckon', { n: e.w, x: P.x, y: P.y, i });
+    },
+    cocoon(f, i, a, m, fx, fy) {
+      shoot(f, i, a, m, fx, fy, a.v, a.r, a.range, 'cocoon');
+    },
+    train(f, i, a, m) {
+      const e = ent(f, 'train', i, a, m, 0, 99, 0, 0, a.wide, 30);
+      e.w = f.rand() * 6.283;
+      e.next = 0.55;
+      only(f, 'train', 1);
+    },
+    recall(f, i, a, m) {
+      const P = f.P;
+      if (P.recall) return;
+      P.recall = { i, a, m, t: 0, x: P.x, y: P.y, hp: P.hp };
+      P.haste = a.dur;
+      P.hs = a.haste;
+      f.loud && say(f, 'mark', { x: P.x, y: P.y, d: a.dur, i });
+    },
+    stealth(f, i, a, m) {
+      const P = f.P;
+      P.hide = { i, a, m, t: 0 };
+      P.haste = a.dur;
+      P.hs = a.haste;
+      f.loud && say(f, 'hide', { x: P.x, y: P.y, d: a.dur, i });
+    },
+    pillar(f, i, a, m) {
+      const B = f.B,
+        an = f.rand() * 6.283,
+        e = ent(f, 'pillar', i, a, m, B.x + Math.cos(an) * 1.5, B.y + Math.sin(an) * 1.5, 0, 0, a.r, a.dur + 0.45);
+      e.homing = a.homing;
+      only(f, 'pillar', 2);
+      f.loud && say(f, 'sky', { x: e.x, y: e.y, r: a.r, i });
+    },
+    windmill(f, i, a, m, fx, fy) {
+      f.P.do = { k: 'windmill', i, a, m, t: 0, an: Math.atan2(fy, fx) - 0.5, next: 0, n: 0 };
+    },
   };
   FIRE.thrust = FIRE.pulse = FIRE.swing;
+  // The next corner of a triangle drawn round the boss; the last one is the boss itself.
+  function corner(f, D) {
+    const B = f.B,
+      P = f.P,
+      last = D.n === D.a.n - 1,
+      z = last ? 0.75 : 1.35;
+    D.w += 2.09;
+    D.t = 0;
+    D.x = P.x;
+    D.y = P.y;
+    const x = B.x + Math.cos(D.w) * z - P.x,
+      y = B.y + Math.sin(D.w) * z - P.y,
+      d = hyp(x, y) || 1,
+      q = Math.min(d, D.a.range) / d;
+    D.tx = P.x + x * q;
+    D.ty = P.y + y * q;
+    const r = hyp(D.tx, D.ty);
+    if (r > R - 0.4) {
+      D.tx *= (R - 0.4) / r;
+      D.ty *= (R - 0.4) / r;
+    }
+  }
   function fan(f, i, a, m, fx, fy, k) {
     for (let q = 0; q < a.count; q++) {
       const an = (q - (a.count - 1) / 2) * 0.17,
@@ -1802,8 +3438,204 @@
       }
       return D.t < D.a.dur;
     },
+    // Gather, then burn a wide line. It turns slowly, so a quick boss can step out of it.
+    laser(f, D, dx, dy, d) {
+      const a = D.a,
+        P = f.P;
+      D.t += DT;
+      if (D.t < a.warm) {
+        D.x = P.fx;
+        D.y = P.fy;
+        return true;
+      }
+      let g = Math.atan2(P.fy, P.fx) - Math.atan2(D.y, D.x);
+      g = clamp(Math.atan2(Math.sin(g), Math.cos(g)), -1.2 * DT, 1.2 * DT);
+      const c = Math.cos(g),
+        s = Math.sin(g),
+        x = D.x;
+      D.x = x * c - D.y * s;
+      D.y = x * s + D.y * c;
+      if (!D.n) f.loud && say(f, 'blaze', { x: P.x, y: P.y, ux: D.x, uy: D.y, r: a.range, i: D.i });
+      if (D.t >= D.next) {
+        D.next += 0.1;
+        D.n++;
+        const al = dx * D.x + dy * D.y,
+          ac = Math.abs(dx * -D.y + dy * D.x);
+        if (al > 0 && al < a.range + f.B.r && ac < a.wide + f.B.r * 0.8) hurtBoss(f, a.dmg * D.m, a.eff, P.x, P.y, D.i, true);
+        for (const o of f.ents)
+          if (o.k === 'orb') {
+            const ox = o.x - P.x,
+              oy = o.y - P.y;
+            if (ox * D.x + oy * D.y > 0 && Math.abs(ox * -D.y + oy * D.x) < a.wide) o.life = 0;
+          }
+      }
+      return D.t < a.warm + a.dur;
+    },
+    iai(f, D) {
+      const P = f.P;
+      D.t += DT;
+      const g = Math.min(1, D.t / D.a.dur);
+      P.x = D.x + (D.tx - D.x) * g;
+      P.y = D.y + (D.ty - D.y) * g;
+      if (g < 1) return true;
+      f.loud && say(f, 'draw', { x: D.x, y: D.y, tx: P.x, ty: P.y, i: D.i });
+      if (D.hit) {
+        const e = ent(f, 'cut', D.i, D.a, D.m, f.B.x, f.B.y, 0, 0, 0.5, 9);
+        e.next = D.a.wait;
+        e.sx = -P.fx;
+        e.sy = -P.fy;
+      }
+      return false;
+    },
+    // Fly to the boss, hold on and strike, then kick away.
+    latch(f, D) {
+      const a = D.a,
+        P = f.P,
+        B = f.B;
+      D.t += DT;
+      P.air = 0.1;
+      P.inv = Math.max(P.inv, 0.1);
+      const go = (x, y, g) => {
+        P.x = D.x + (x - D.x) * g;
+        P.y = D.y + (y - D.y) * g;
+      };
+      if (D.ph === 0) {
+        const g = Math.min(1, D.t / 0.26);
+        if (!D.ok) {
+          go(D.x - D.sx * a.range, D.y - D.sy * a.range, g);
+          return g < 1;
+        }
+        go(B.x + D.sx, B.y + D.sy, g);
+        if (g < 1) return true;
+        if (aloft(B)) return false;
+        D.ph = 1;
+        D.t = 0;
+        f.loud && say(f, 'cling', { x: P.x, y: P.y, i: D.i });
+        return true;
+      }
+      if (D.ph === 1) {
+        P.x = B.x + D.sx;
+        P.y = B.y + D.sy;
+        if (D.t < D.next) return true;
+        D.next += 0.14;
+        const end = ++D.n > a.n;
+        f.loud && say(f, 'jab', { x: P.x + D.sx * 0.5, y: P.y + D.sy * 0.5, fx: -D.sx, fy: -D.sy, r: 1.6, end, i: D.i, n: D.n });
+        hurtBoss(f, a.dmg * D.m * (end ? 2 : 1), end ? a.eff : {}, P.x, P.y, D.i, !end);
+        if (!end) return true;
+        D.ph = 2;
+        D.t = 0;
+        D.x = P.x;
+        D.y = P.y;
+        D.tx = B.x + D.sx * 3.6;
+        D.ty = B.y + D.sy * 3.6;
+        const r = hyp(D.tx, D.ty);
+        if (r > R - 0.5) {
+          D.tx *= (R - 0.5) / r;
+          D.ty *= (R - 0.5) / r;
+        }
+        return true;
+      }
+      const g = Math.min(1, D.t / 0.26);
+      go(D.tx, D.ty, g);
+      return g < 1;
+    },
+    // Under the floor: the player steers, and comes up below the boss.
+    burrow(f, D, dx, dy, d) {
+      const P = f.P,
+        a = D.a;
+      D.t += DT;
+      P.air = 0.1;
+      P.inv = Math.max(P.inv, 0.1);
+      if (D.t < a.dur && (D.t < 0.35 || d > 0.6)) return true;
+      P.air = 0;
+      P.inv = Math.max(P.inv, 0.3);
+      f.loud && say(f, 'boom', { x: P.x, y: P.y, r: a.blast, i: D.i, form: 'burrow' });
+      if (d < a.blast + f.B.r * 0.7) hurtBoss(f, a.dmg * D.m, a.eff, P.x, P.y, D.i);
+      return false;
+    },
+    hops(f, D, dx, dy, d) {
+      const P = f.P,
+        a = D.a;
+      D.t += DT;
+      P.air = 0.1;
+      P.inv = Math.max(P.inv, 0.15);
+      const g = Math.min(1, D.t / a.dur);
+      P.x = D.x + (D.tx - D.x) * g;
+      P.y = D.y + (D.ty - D.y) * g;
+      if (g < 1) return true;
+      const last = ++D.n >= a.n;
+      f.loud && say(f, 'boom', { x: P.x, y: P.y, r: a.blast * (last ? 1.2 : 1), i: D.i, form: 'hops' });
+      if (hyp(f.B.x - P.x, f.B.y - P.y) < a.blast * (last ? 1.2 : 1) + f.B.r * 0.7)
+        hurtBoss(f, a.dmg * D.m * (last ? 1.6 : 1), a.eff, P.x, P.y, D.i);
+      if (last) return false;
+      corner(f, D);
+      return true;
+    },
+    // Off the edge of the room and off the boss, faster every time.
+    pinball(f, D, dx, dy, d) {
+      const P = f.P,
+        a = D.a,
+        B = f.B,
+        r = hyp(P.x, P.y);
+      D.t += DT;
+      P.air = 0.1;
+      P.inv = Math.max(P.inv, 0.2);
+      const turn = (x, y, k) => {
+        const q = hyp(x, y) || 1;
+        D.x += (x / q) * k;
+        D.y += (y / q) * k;
+        const v = hyp(D.x, D.y) || 1;
+        D.x /= v;
+        D.y /= v;
+      };
+      if (hyp(f.in.mx, f.in.my) > 0.1) turn(f.in.mx, f.in.my, 1.6 * DT);
+      if (r > R - P.r - 0.05) {
+        const q = (D.x * P.x + D.y * P.y) / r;
+        if (q > 0) {
+          D.x -= (2 * q * P.x) / r;
+          D.y -= (2 * q * P.y) / r;
+          turn(dx, dy, 2.2);
+          D.v = Math.min(D.v * 1.08, 24);
+          D.n++;
+          f.loud && say(f, 'hop', { x: P.x, y: P.y, i: D.i });
+        }
+      }
+      if (d < B.r + P.r + a.wide && D.t >= D.next) {
+        D.next = D.t + 0.28;
+        hurtBoss(f, a.dmg * D.m * (0.8 + 0.08 * D.n), a.eff, P.x, P.y, D.i);
+        const q = (D.x * dx + D.y * dy) / d;
+        if (q > 0) {
+          D.x -= (2 * q * dx) / d;
+          D.y -= (2 * q * dy) / d;
+        }
+        f.loud && say(f, 'boom', { x: P.x, y: P.y, r: 0.9, i: D.i, form: 'pinball' });
+      }
+      return D.t < a.dur;
+    },
+    windmill(f, D, dx, dy, d) {
+      const P = f.P,
+        a = D.a;
+      D.t += DT;
+      D.an += a.v * DT;
+      P.brace = Math.max(P.brace, 0.1);
+      if (D.t < D.next) return true;
+      D.next += 0.1;
+      const on = (x, y, r) => {
+        for (let k = 0; k < a.n; k++) {
+          const an = D.an + (k / a.n) * 6.2832,
+            c = Math.cos(an),
+            s = Math.sin(an),
+            al = x * c + y * s;
+          if (al > 0 && al < a.range + r && Math.abs(y * c - x * s) < a.wide + r) return true;
+        }
+        return false;
+      };
+      if (on(dx, dy, f.B.r * 0.85)) hurtBoss(f, a.dmg * D.m, a.eff, P.x, P.y, D.i, true);
+      for (const o of f.ents) if (o.k === 'orb' && on(o.x - P.x, o.y - P.y, o.r)) o.life = 0;
+      return D.t < a.dur;
+    },
   };
-  const DRAG = { beam: 0.4, spin: 0.85, combo: 0.5, charge: 0.55, behind: 0 };
+  const DRAG = { beam: 0.4, spin: 0.85, combo: 0.5, charge: 0.55, behind: 0, laser: 0.2, windmill: 0.6 };
 
   function stepHero(f) {
     const P = f.P,
@@ -1847,7 +3679,10 @@
     } else if (D && D.k === 'dash') {
       vx = D.x * 14;
       vy = D.y * 14;
-    } else if (D && D.k === 'leap') {
+    } else if (D && D.k === 'pinball') {
+      vx = D.x * D.v;
+      vy = D.y * D.v;
+    } else if (D && (D.k === 'leap' || D.k === 'iai' || D.k === 'latch' || D.k === 'hops')) {
       /* moved by the leap itself */
     } else {
       if (D && D.k === 'ride') {
@@ -1861,7 +3696,7 @@
       } else {
         let v = T.speed * (P.haste > 0 ? 1 + P.hs : 1) * (P.trail ? 1.18 : 1);
         if (P.act) v *= 0.4;
-        else if (D) v *= DRAG[D.k];
+        else if (D) v = D.k === 'burrow' ? D.a.v : v * DRAG[D.k];
         if (P.guard > 0) v *= 0.45;
         if (m > 0.01) {
           vx = (I.mx / Math.max(1, m)) * v;
@@ -1870,7 +3705,11 @@
       }
       if (I.d && P.rollCd <= 0) {
         P.roll = 0.26;
-        P.rollCd = 1.15;
+        P.rollCd = T.law === 'freedom' ? 0.42 : 1.15;
+        if (T.law === 'freedom') {
+          P.cd[0] *= 0.75;
+          P.cd[1] *= 0.75;
+        }
         if (m > 0.01) {
           P.rx = I.mx / m;
           P.ry = I.my / m;
@@ -1952,6 +3791,53 @@
         e.set = true;
       }
     }
+    if (P.morph) {
+      const q = P.morph;
+      q.t += DT;
+      if (q.t >= q.a.dur) {
+        P.morph = null;
+        f.loud && say(f, 'unmorph', { x: P.x, y: P.y });
+      } else if (q.t >= q.next) {
+        q.next += 0.5;
+        if (d < q.a.r + B.r) hurtBoss(f, q.a.dmg * q.m, q.a.eff, P.x, P.y, q.i, true);
+      }
+    }
+    if (P.recall) {
+      const q = P.recall,
+        a = q.a;
+      q.t += DT;
+      if (q.t >= a.dur && !f.over && P.air <= 0) {
+        P.recall = null;
+        const v = (q.i === 2 ? 0.7 : 0.5) * Math.max(0, q.hp - P.hp),
+          at = (x, y) => {
+            f.loud && say(f, 'boom', { x, y, r: a.blast, i: q.i, form: 'recall' });
+            return hyp(B.x - x, B.y - y) < a.blast + B.r * 0.7 && hurtBoss(f, a.dmg * q.m, a.eff, x, y, q.i);
+          };
+        f.loud && say(f, 'recall', { x: P.x, y: P.y, tx: q.x, ty: q.y, v, i: q.i });
+        at(P.x, P.y) || at(q.x, q.y);
+        P.x = q.x;
+        P.y = q.y;
+        P.do = null;
+        P.hp = Math.min(P.max, P.hp + v);
+        P.inv = Math.max(P.inv, 0.5);
+      }
+    }
+    if (P.hide && (P.hide.t += DT) >= P.hide.a.dur) {
+      f.loud && say(f, 'reveal', { x: P.x, y: P.y, hit: false, i: P.hide.i });
+      P.hide = null;
+    }
+    if (f.realm) {
+      const q = f.realm;
+      q.t += DT;
+      if (q.t >= q.a.dur) {
+        f.realm = null;
+        f.loud && say(f, 'unrealm', {});
+      } else if (q.t >= q.next) {
+        q.next += 0.6;
+        hurtBoss(f, q.a.dmg * q.m, q.a.eff, B.x, B.y + 1, q.i, true);
+      }
+    }
+    if (T.law) stepLaw(f);
     const r = hyp(P.x, P.y),
       e = R - P.r;
     if (r > e) {
@@ -1973,7 +3859,7 @@
     const B = f.B,
       P = f.P;
     for (let i = 1; i < NSK; i++) if (B.cds[i] > 0) B.cds[i] -= DT;
-    for (let i = 0; i < 6; i++) if (B.wait[i] > 0) B.wait[i] -= DT;
+    for (let i = 0; i < COMBOS.length; i++) if (B.wait[i] > 0) B.wait[i] -= DT;
     if (B.gcd > 0) B.gcd -= DT;
     if (B.imm > 0) B.imm -= DT;
     if (B.blind > 0) B.blind -= DT;
@@ -2010,6 +3896,26 @@
         if (B.sk && B.sk.ph === 0) B.sk.t -= 0.12;
       }
     }
+    if (B.leaf > 0) {
+      chip(f, B.leaf * 0.7 * DT, B.li);
+      P.hp = Math.min(P.max, P.hp + B.leaf * 0.22 * DT);
+      B.leafT -= DT;
+      if (B.leafT <= 0) B.leaf = Math.max(0, B.leaf - DT * 2);
+    }
+    if (B.dustT > 0) B.dustT -= DT;
+    else B.dust = 0;
+    if (B.glow > 0) B.glow -= DT;
+    if (B.darkT > 0) {
+      B.darkT -= DT;
+      if (B.darkT <= 0) {
+        const v = Math.min(45, B.owed);
+        B.owed = B.dark = 0;
+        if (v > 1) {
+          f.loud && say(f, 'haunt', { x: B.x, y: B.y, v });
+          chip(f, v, B.oi);
+        }
+      }
+    } else B.owed = 0;
     if (f.over) return;
     let vx = 0,
       vy = 0;
@@ -2019,8 +3925,8 @@
       B.stun -= DT;
       if (B.ice > 0) B.ice -= DT;
     } else if (s) {
-      const K = SK[s.n];
-      s.t += DT * (s.ph === 0 ? sp : 1);
+      const K = f.K[s.n];
+      s.t += DT * (s.ph === 0 ? sp * (1 - 0.1 * B.dust) : 1);
       if (s.ph === 0) {
         if ((s.n !== 2 && s.n !== 5) || s.t < K.wind * 0.6) face(B, B.tx - B.x, B.ty - B.y);
         if (s.t >= K.wind) {
@@ -2046,7 +3952,7 @@
           B.x = s.x0 + (s.tx - s.x0) * g;
           B.y = s.y0 + (s.ty - s.y0) * g;
         } else if (s.n === 7) {
-          while (s.k < 3 && s.t >= s.k * 0.27) {
+          while (!s.read && s.k < 3 && s.t >= s.k * 0.27) {
             s.k++;
             let x = B.tx,
               y = B.ty;
@@ -2064,7 +3970,7 @@
           vx = s.dx * K.v * sp;
           vy = s.dy * K.v * sp;
         }
-        if (s.ph === 1 && s.t >= K.act) {
+        if (s.ph === 1 && s.t >= (s.read ? 0.25 : K.act)) {
           if (s.n === 4) {
             f.loud && say(f, 'land', { x: B.x, y: B.y, r: K.range });
             smash(f, B.x, B.y, K.range);
@@ -2073,10 +3979,10 @@
           s.ph = 2;
           s.t = 0;
         }
-      } else if (s.t >= K.rec) endSkill(B);
+      } else if (s.t >= K.rec) endSkill(f);
     } else {
       face(B, B.tx - B.x, B.ty - B.y);
-      const v = B.root > 0 ? 0 : 4.1 * sp,
+      const v = B.root > 0 ? 0 : 4.1 * (1 + MORE[2] * f.up[2]) * sp,
         m = B.move;
       if (m === 1) {
         vx = B.ux * v;
@@ -2131,7 +4037,7 @@
   function begin(f, s) {
     const B = f.B,
       P = f.P,
-      K = SK[s.n];
+      K = f.K[s.n];
     if (s.n === 1) {
       f.loud && say(f, 'slam', { x: B.x, y: B.y, r: K.range });
       smash(f, B.x, B.y, K.range);
@@ -2185,8 +4091,10 @@
       e.w = K.v;
       e.foe = true;
       f.loud && say(f, 'gong', { x: B.x, y: B.y });
-    } else if (s.n === 7) s.k = 0;
-    else if (s.n === GUARD) f.loud && say(f, 'shield', {});
+    } else if (s.n === 7) {
+      s.k = 0;
+      if (s.read) cover(f);
+    } else if (s.n === GUARD) f.loud && say(f, 'shield', {});
     else {
       const q = s.n === GUARD + 1 ? 1 : -1;
       s.dx = -B.uy * q;
@@ -2214,7 +4122,7 @@
     h[o + 9] = P.ax;
     h[o + 10] = P.ay;
     const B = f.B;
-    if (B.blind > 0) return;
+    if (B.blind > 0 || P.hide) return;
     let L = f.decoy;
     if (!L)
       for (const e of f.ents)
@@ -2230,27 +4138,57 @@
       const a = B.sk && (B.sk.ph === 0 || B.sk.n === 7) ? B.lead * AHEAD[B.sk.n] : 0;
       B.tx = h[q] + h[q + 9] * a;
       B.ty = h[q + 1] + h[q + 10] * a;
+      if (f.tool.law === 'lie') {
+        B.tx += Math.cos(f.t * 0.9) * 1.5;
+        B.ty += Math.sin(f.t * 0.9) * 1.5;
+      }
     }
   }
 
   function step(f, hero, boss) {
     if (f.over) return;
+    if (f.halt > 0 && (f.halt -= DT) <= 0) {
+      f.halt = 0;
+      const v = f.bank;
+      f.bank = 0;
+      f.loud && say(f, 'resume', { x: f.B.x, y: f.B.y, v });
+      if (v > 0) chip(f, v, f.bankI);
+      if (f.over) return;
+    }
+    if (f.fog > 0) f.fog -= DT;
     if (f.n % THINK === 0) {
       if (hero) hero(f);
-      if (!f.B.sk && f.B.stun <= 0) {
-        const o = boss(f);
+      if (!f.B.sk && f.B.stun <= 0 && !f.halt) {
+        const o = f.fog > 0 ? lost(f) : boss(f);
         f.B.move = o.move;
         if (o.skill) {
-          f.B.sk = { n: o.skill, ph: 0, t: 0, id: ++f.id, k: 0, dx: 0, dy: 0, x0: 0, y0: 0, tx: 0, ty: 0, hit: false };
+          const read = o.skill <= ATK && !(f.fog > 0) && mayRead(f),
+            n = read ? 7 : o.skill;
+          f.B.sk = { n, ph: 0, t: 0, id: ++f.id, k: 0, dx: 0, dy: 0, x0: 0, y0: 0, tx: 0, ty: 0, hit: false, read };
           f.B.lead = o.lead;
-          f.B.uses[o.skill]++;
-          f.loud && say(f, 'tell', { n: o.skill, wind: SK[o.skill].wind });
+          if (!read) f.B.uses[n]++;
+          if (n <= ATK && !read && !f.mem.q) f.mem.q = { t: f.t, x: f.P.x, y: f.P.y, fx: f.P.fx, fy: f.P.fy };
+          f.loud && say(f, 'tell', { n, wind: f.K[n].wind, read });
         }
       }
     }
     stepHero(f);
-    if (!f.over) stepBoss(f);
+    if (!f.over && !f.halt) stepBoss(f);
     if (!f.over) stepEnts(f);
+    const M = f.mem;
+    if (M.cd > 0) M.cd -= DT;
+    if (M.q && f.t - M.q.t >= 0.6) {
+      noteRun(f, ranTo(f.P, M.q));
+      M.q = null;
+    }
+    if (M.on && !f.over) {
+      if (M.left <= 0) settle(f);
+      else if (!f.ents.some(e => e.read)) {
+        // something the player did took the stamps away
+        M.on = null;
+        M.cd = HUNCH.every;
+      }
+    }
     remember(f);
     f.n++;
     f.t = f.n * DT;
@@ -2268,6 +4206,9 @@
     x = new Float64Array(NI),
     hid = new Float64Array(NH),
     out = new Float64Array(NO);
+  const HIDE = new Set(['orbit', 'ripple', 'rift', 'gate', 'door', 'cut', 'reckon', 'knock']), // not something to step away from
+    LIES = new Set(['sticky', 'reclaim', 'cocoon']), // the same, once it has come to rest
+    AIMED = new Set(['lob', 'giant', 'cross', 'converge']); // on its way to a spot
   function look(f) {
     const B = f.B,
       P = f.P,
@@ -2294,7 +4235,7 @@
     let T = null,
       near = 1e9;
     for (const e of f.ents) {
-      if (e.foe || e.age < 0.2 || e.k === 'orbit' || e.k === 'ripple' || (e.k === 'sticky' && e.on)) continue;
+      if (e.foe || e.age < 0.2 || HIDE.has(e.k) || (e.on && LIES.has(e.k))) continue;
       const g = hyp(e.x - B.x, e.y - B.y) - e.r;
       if (g < near) {
         near = g;
@@ -2302,8 +4243,9 @@
       }
     }
     if (T) {
-      const ex = (T.k === 'lob' ? T.tx : T.x) - B.x,
-        ey = (T.k === 'lob' ? T.ty : T.y) - B.y;
+      const far = AIMED.has(T.k),
+        ex = (far ? T.tx : T.x) - B.x,
+        ey = (far ? T.ty : T.y) - B.y;
       x[9] = 1;
       x[10] = clamp((ex * ux + ey * uy) / 5, -1, 1);
       x[11] = clamp((ex * tx + ey * ty) / 3, -1, 1);
@@ -2324,8 +4266,8 @@
     x[33] = Math.min(1, h[q + 8]);
     x[34] = (h[q + 9] * tx + h[q + 10] * ty) / 5;
     x[35] = P.sp >= 1 ? 1 : 0;
-    x[36] = P.tie || (P.do && (P.do.k === 'spin' || P.do.k === 'ride')) ? 1 : 0;
-    x[37] = B.burnT > 0 || B.psn > 1 || B.shockT > 0 ? 1 : 0;
+    x[36] = P.tie || (P.do && (P.do.k === 'spin' || P.do.k === 'ride' || P.do.k === 'windmill' || P.do.k === 'pinball')) ? 1 : 0;
+    x[37] = B.burnT > 0 || B.psn > 1 || B.shockT > 0 || B.leaf > 1 || B.darkT > 0 ? 1 : 0;
     return x;
   }
   // heat: how often it picks its second choice.
@@ -2412,19 +4354,21 @@
     see[4] = Math.exp(-((d - 6.5) ** 2) / 1.6);
     see[5] = Math.exp(-((d - 9) ** 2) / 1.6);
     if (s) {
-      const K = SK[s.n];
+      const K = f.K[s.n],
+        far = K.range ? K.range / SK[s.n].range : 1, // a boss that has grown reaches further and strikes sooner, and people can see that
+        soon = SK[s.n].wind ? K.wind / SK[s.n].wind : 1;
       if (s.ph === 0) {
         if (s.n <= ATK) see[5 + s.n] = 1;
         if (s.t > K.wind * 0.55) see[17] = 1;
-        if (s.n === 1 && d < 3.4) {
+        if (s.n === 1 && d < 3.4 * far) {
           see[18] = 1;
-          see[45] = s.t > 0.3 ? roll : 0;
-          see[46] = s.t > 0.15 ? 1 : 0;
+          see[45] = s.t > 0.3 * soon ? roll : 0;
+          see[46] = s.t > 0.15 * soon ? 1 : 0;
         }
-        if (s.n === 2) see[47] = s.t > 0.45 ? roll : 0;
-        if (s.n === 5 && d < SK[5].range + 0.4 && (P.x - B.x) * B.ux + (P.y - B.y) * B.uy > 0.3 * d) {
+        if (s.n === 2) see[47] = s.t > 0.45 * soon ? roll : 0;
+        if (s.n === 5 && d < f.K[5].range + 0.4 && (P.x - B.x) * B.ux + (P.y - B.y) * B.uy > 0.3 * d) {
           see[19] = 1;
-          see[59] = s.t > SK[5].wind - 0.1 ? roll : 0;
+          see[59] = s.t > f.K[5].wind - 0.1 ? roll : 0;
         }
       } else if (s.ph === 2) see[13] = 1;
       else if (s.n === 2) {
@@ -2432,10 +4376,11 @@
         see[47] = d < 3.6 ? roll : 0;
       } else if (s.n === 4) {
         see[16] = 1;
-        const g = hyp(P.x - s.tx, P.y - s.ty) < 2.8;
+        const g = hyp(P.x - s.tx, P.y - s.ty) < 2.8 * far,
+          air = K.act / SK[4].act;
         see[48] = g ? 1 : 0;
-        see[49] = g && s.t > 0.4 ? roll : 0;
-        if (s.t > 0.4) see[17] = 1;
+        see[49] = g && s.t > 0.4 * air ? roll : 0;
+        if (s.t > 0.4 * air) see[17] = 1;
       }
       if (s.n === GUARD) see[14] = 1;
     }
@@ -2596,6 +4541,7 @@
     };
   }
   const PLAIN = { near: 0.8, side: 1, flip: 0.02, dodge: 0.62, lag: 0.2, greed: 0.6, sub: 0.5, spin: 0.6 };
+  const AID = new Set(['self', 'guard', 'morph', 'stop', 'realm', 'recall', 'stealth']); // help for the other action, so that one decides the distance
   function actor(p) {
     let side = p.side,
       seen = 0,
@@ -2613,7 +4559,7 @@
         D = P.do;
       I.a = I.b = I.c = I.d = false;
       if (r() < p.flip) side = -side;
-      const lead = a0.form === 'self' || a0.form === 'guard' ? A[1] || a0 : a0,
+      const lead = AID.has(a0.form) ? A[1] || a0 : a0,
         want = clamp(lead.want * (lead.far ? p.near + 0.2 : 1), 1.5, 7.5);
       let u = clamp((d - want) * 0.9, -1, 1),
         t = side * p.spin;
@@ -2631,7 +4577,11 @@
         } else if (D.k === 'spin') {
           u = 1;
           t *= 0.3;
-        } else if (D.k === 'charge') {
+        } else if (D.k === 'burrow') {
+          u = 1.5;
+          t *= 0.1;
+        } else if (D.k === 'windmill') u = clamp(d - D.a.range * 0.6, -1, 1);
+        else if (D.k === 'charge') {
           const key = D.i ? 'b' : 'a';
           I[key] = D.t < 1 && !(s && s.n && s.n <= ATK && s.ph < 2 && d < 4 && D.t > 0.4);
         }
@@ -2644,23 +4594,26 @@
           will = r() < p.dodge;
         }
         if (will && s.id === seen) {
-          if (s.n === 1 && s.ph === 0 && d < 3.2) {
+          const K = f.K[s.n],
+            far = K.range ? K.range / SK[s.n].range : 1,
+            soon = K.wind / SK[s.n].wind;
+          if (s.n === 1 && s.ph === 0 && d < 3.2 * far) {
             u = -1.5;
             t *= 0.3;
-            if (s.t > 0.33) I.d = true;
+            if (s.t > 0.33 * soon) I.d = true;
           } else if (s.n === 2 && s.ph < 2) {
             t = side * 2;
             u = 0;
-            if ((s.ph === 0 && s.t > 0.5) || (s.ph === 1 && d < 3.5)) I.d = true;
-          } else if (s.n === 4 && s.ph === 1 && hyp(P.x - s.tx, P.y - s.ty) < 2.8) {
+            if ((s.ph === 0 && s.t > 0.5 * soon) || (s.ph === 1 && d < 3.5)) I.d = true;
+          } else if (s.n === 4 && s.ph === 1 && hyp(P.x - s.tx, P.y - s.ty) < 2.8 * far) {
             u = -1.5;
-            if (s.t > 0.45) I.d = true;
-          } else if (s.n === 5 && s.ph === 0 && d < SK[5].range + 0.3) {
+            if (s.t > (0.45 * K.act) / SK[4].act) I.d = true;
+          } else if (s.n === 5 && s.ph === 0 && d < f.K[5].range + 0.3) {
             if (d < 2.4) {
               t = side * 2;
               u = 0.3;
             } else u = -1.6;
-            if (s.t > SK[5].wind - 0.08) I.d = true;
+            if (s.t > f.K[5].wind - 0.08) I.d = true;
           }
         }
       }
@@ -2687,6 +4640,15 @@
             t *= 0.4;
           }
         }
+      if (!s && !O)
+        for (const e of f.ents)
+          if (e.k === 'reclaim' && e.on && hyp(e.x - P.x, e.y - P.y) < 3.5) {
+            const ex = e.x - P.x,
+              ey = e.y - P.y;
+            u = (ex * P.fx + ey * P.fy) * 1.5;
+            t = (ex * -P.fy + ey * P.fx) * 1.5;
+            break;
+          }
       if (O && near < 4 && r() < p.dodge + 0.25) {
         const e = (O.x - P.x) * -P.fy + (O.y - P.y) * P.fx;
         t = e > 0 ? -1.6 : 1.6;
@@ -2701,17 +4663,30 @@
         t = Math.abs(ac) < 0.15 ? side * 1.4 : ac > 0 ? -1.6 : 1.6;
         if (S.life - S.age < 0.25 && r() < p.dodge * 0.5) I.d = true;
       }
+      const M = f.mem.on;
+      if (M && p.wit && f.t - M.t > p.lag) {
+        // knows that the boss is waiting along their usual way, and goes the other way
+        if (M.wit === undefined) M.wit = r() < p.wit;
+        if (M.wit) {
+          u = M.d === 0 ? -1.5 : M.d === 1 ? 1.5 : 0;
+          t = M.d === 2 ? -1.5 : M.d === 3 ? 1.5 : 0;
+          I.d = f.t - M.t > 0.3;
+        }
+      }
       const risk = !!s && s.n && s.n <= ATK && s.ph < 2,
+        wait = P.hide && P.hide.t < 0.8 && d > 2.4, // stay hidden until close
         ok = a =>
-          a.form === 'guard'
-            ? risk && d < 5
-            : a.form === 'self'
-              ? P.hp < P.max * 0.8 || r() < 0.1
-              : a.form === 'leap' || a.form === 'warp'
-                ? d < a.use && (risk || r() < 0.35)
-                : a.form === 'whip'
-                  ? d < a.use && (d > a.range * 0.5 + B.r || r() < 0.25)
-                  : d < a.use;
+          wait && !AID.has(a.form)
+            ? false
+            : a.form === 'guard'
+              ? risk && d < 5
+              : a.form === 'self'
+                ? P.hp < P.max * 0.8 || r() < 0.1
+                : a.form === 'leap' || a.form === 'warp' || a.form === 'latch' || a.form === 'hops' || a.form === 'burrow'
+                  ? d < a.use && (risk || r() < 0.35)
+                  : a.form === 'whip'
+                    ? d < a.use && (d > a.range * 0.5 + B.r || r() < 0.25)
+                    : d < a.use;
       if (P.sp >= 1 && ok(A[2]) && r() < 0.35) I.c = true;
       if (!D) {
         if (P.cd[0] <= 0 && ok(a0) && r() < p.greed) I.a = true;
@@ -2722,9 +4697,9 @@
   }
 
   // Runs one whole fight. keep(f): called ten times a second, for recordings and pictures.
-  // hp: how many times the usual strength the hero has.
-  function play(tool, seed, hero, boss, keep, cap = 60, hp = 1) {
-    const f = fight(tool, seed, { hero: hp });
+  // hp: how many times the usual strength the hero has. up: how the boss has grown. mem: which ways it has seen the player run.
+  function play(tool, seed, hero, boss, keep, cap = 60, hp = 1, up, mem) {
+    const f = fight(tool, seed, { hero: hp, up, mem });
     while (!f.over && f.t < cap) {
       if (keep && f.n % THINK === 0) keep(f);
       step(f, hero, boss);
@@ -2736,8 +4711,11 @@
     (f.P.max - f.P.hp) / f.P.max - (0.75 * (f.B.max - f.B.hp)) / f.B.max + (f.over < 0 ? 0.5 : f.over > 0 ? -0.35 : 0);
 
   // Tools for the first lessons: random numbers, no words needed.
-  const MAIN = FORMS.filter(k => !['guard', 'self', 'decoy', 'wall', 'trail'].includes(k)),
-    HABITS = Object.keys(QUIRKS);
+  const MAIN = FORMS.filter(
+      k => !['guard', 'self', 'decoy', 'wall', 'trail', 'morph', 'stop', 'realm', 'recall', 'stealth'].includes(k),
+    ),
+    HABITS = Object.keys(QUIRKS),
+    RULING = Object.keys(LAWS);
   function randomSpec(r) {
     const act = main => {
       const L = main ? MAIN : FORMS,
@@ -2759,6 +4737,7 @@
     return {
       weight: 1 + r() * 9,
       quirk: r() < 0.5 ? '' : HABITS[Math.floor(r() * HABITS.length)],
+      law: r() < 0.12 ? RULING[Math.floor(r() * RULING.length)] : '',
       actions: r() < 0.7 ? [act(true), act(false)] : [act(true)],
       special: act(true),
     };
@@ -2809,12 +4788,20 @@
     R,
     LIMIT,
     SK,
+    GROW,
+    MORE,
+    TOP,
+    ON,
     ATK,
     GUARD,
+    READ,
+    HUNCH,
+    hunch,
     CLOSE,
     FORMS,
     EFFECTS,
     QUIRKS,
+    LAWS,
     COMBOS,
     GENES,
     PF,

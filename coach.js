@@ -40,9 +40,9 @@
     if (!built.has(key)) built.set(key, S.build(c.spec, c.mult));
     return { tool: built.get(key), hero: S.copy(c.W), hp: c.hp };
   }
-  function bout(genes, cast, seed, keep, cap = 50, ahead = cast.length > 0) {
+  function bout(genes, cast, seed, keep, cap = 50, ahead = cast.length > 0, up, mem) {
     const o = foe(cast, seed);
-    return S.play(o.tool, seed, o.hero, S.brain(genes, S.HEAT, ahead), keep, cap, o.hp);
+    return S.play(o.tool, seed, o.hero, S.brain(genes, S.HEAT, ahead), keep, cap, o.hp, up, mem);
   }
 
   // Did the boss win? Out of time counts the way the game counts it: whoever has more of their strength left.
@@ -56,9 +56,12 @@
     gap = f => Math.max(0, f.P.hp) / f.P.max - Math.max(0, f.B.hp) / f.B.max;
   function gaps(job) {
     const c = job.copy;
-    return job.shots.map(([k, seed, hp]) => [k, gap(bout(job.theta, [Object.assign({}, c, { hp })], seed, null, 90))]);
+    return job.shots.map(([k, seed, hp]) => [
+      k,
+      gap(bout(job.theta, [Object.assign({}, c, { hp })], seed, null, 90, true, job.up, job.mem)),
+    ]);
   }
-  async function match(theta, copy, tries, pool, trust = 0.5) {
+  async function match(theta, copy, tries, pool, up, mem, trust = 0.5) {
     // trust: how much one usual result weighs against the fights that were seen
     const aim = (tries.reduce((a, t) => a + t.gap, 0) + TYPICAL * trust) / (tries.length + trust),
       shots = GRID.flatMap((h, k) => Array.from({ length: SHOTS }, (_, i) => [k, 31e5 + i * 77, h * tries[i % tries.length].hp])),
@@ -66,7 +69,7 @@
     const got = (
         await pool.run(
           'gaps',
-          Array.from({ length: n }, (_, j) => ({ theta, copy, shots: shots.filter((_, i) => i % n === j) })),
+          Array.from({ length: n }, (_, j) => ({ theta, copy, up, mem, shots: shots.filter((_, i) => i % n === j) })),
         )
       ).flat(),
       m = GRID.map((_, k) => got.reduce((a, g) => (g[0] === k ? a + g[1] / SHOTS : a), 0));
@@ -107,8 +110,8 @@
       let p = 0,
         m = 0;
       for (const q of job.fights) {
-        const f = bout(a, job.cast, q),
-          g = bout(b, job.cast, q);
+        const f = bout(a, job.cast, q, null, 50, undefined, job.up, job.mem),
+          g = bout(b, job.cast, q, null, 50, undefined, job.up, job.mem);
         p += S.score(f);
         m += S.score(g);
         if (own(q)) {
@@ -138,6 +141,9 @@
             );
         },
         30,
+        undefined,
+        job.up,
+        job.mem,
       );
     }
     return { got, wins, count, fights, film };
@@ -148,6 +154,7 @@
     const o = {
       n: 0,
       win: 0,
+      score: 0,
       t: 0,
       dist: 0,
       hurt: 0,
@@ -177,9 +184,12 @@
         },
         60,
         job.ahead,
+        job.up,
+        job.mem,
       );
       o.n++;
       o.win += beat(f);
+      o.score += S.score(f);
       o.t += f.t;
       o.dist += f.dist / f.n;
       o.hurt += f.P.max - Math.max(0, f.P.hp);
@@ -207,7 +217,7 @@
     theta,
     cast,
     pool,
-    { fights = 6000, pairs = 24, each = 3, sigma = 0.1, rate = 0.05, seed = 1, onGen, onStep, stop } = {},
+    { fights = 6000, pairs = 24, each = 3, sigma = 0.1, rate = 0.05, seed = 1, up, mem, onGen, onStep, stop } = {},
   ) {
     const n = theta.length,
       T = Float64Array.from(theta),
@@ -225,6 +235,8 @@
           theta: T,
           sigma,
           cast,
+          up,
+          mem,
           fights: fs,
           seeds: seeds.filter((_, i) => i % split === j),
           film: j === 0 && !!onGen,
@@ -271,15 +283,71 @@
     }
     return { theta: T, log, fights: done };
   }
-  async function check(theta, cast, pool, n = 200, seed = 5e6, ahead) {
+  async function check(theta, cast, pool, n = 200, seed = 5e6, ahead, up, mem) {
     const k = pool.size,
       jobs = Array.from({ length: k }, (_, j) => ({
         theta,
         cast,
         ahead,
+        up,
+        mem,
         fights: Array.from({ length: n }, (_, i) => seed + i * 101).filter((_, i) => i % k === j),
       }));
     return add(await pool.run('measure', jobs));
+  }
+
+  // Which way should the body grow? Each way is tried in the same fights against the newest copy, with the brain that has just practised.
+  // Never the same one twice in a row, unless nothing else is left. Best first.
+  async function grow(theta, copy, pool, up, lately = -1, mem, n = 240, seed = 7e6) {
+    const left = S.GROW.map((_, i) => i).filter(i => up[i] < S.TOP),
+      can = !left.length ? S.ON : left.length < 2 ? left : left.filter(i => i !== lately),
+      raise = i => up.map((v, k) => v + (k === i ? 1 : 0)),
+      got = await Promise.all(can.map(i => check(theta, [copy], pool, n, seed, undefined, raise(i), mem)));
+    return can
+      .map((i, k) => ({ i, up: raise(i), win: got[k].win / got[k].n, score: got[k].score / got[k].n }))
+      .sort((a, b) => b.score - a.score);
+  }
+
+  // Raises a boss that was never saved: as many practices in a row as it had, all against one tool, the body growing once after each.
+  // copy: { id, W, spec, mult }. As in a run, the copy gets as much strength as it needs to win narrowly.
+  // time: a slow device stops each practice early, so that all of them together take no longer than this many milliseconds.
+  async function raise(
+    theta,
+    copy,
+    times,
+    pool,
+    { fights = 64000, seed = 1, up = S.GROW.map(() => 0), time = 1e9, onGen, onStep, stop } = {},
+  ) {
+    let T = theta,
+      lately = -1,
+      done = 0;
+    const t0 = performance.now();
+    for (let k = 0; k < times; k++) {
+      if (stop && stop()) return null;
+      const c = Object.assign({}, copy, { id: `${copy.id}-${k}` });
+      c.hp = await match(T, c, [{ gap: 0.15, hp: 1 }], pool, up);
+      const L = await learn(T, partners([c], true), pool, {
+        fights: fights / times,
+        seed: seed * 100 + k,
+        pairs: 20,
+        each: 5,
+        sigma: 0.25,
+        rate: 0.08,
+        up,
+        stop: () => (stop && stop()) || performance.now() - t0 > (time * (k + 1)) / times,
+        onGen,
+      });
+      T = L.theta;
+      done += L.fights;
+      if (stop && stop()) return null;
+      const best = (await grow(T, c, pool, up, lately, undefined, 120))[0];
+      if (best) {
+        up = best.up;
+        lately = best.i;
+      }
+      if (onStep) onStep(k + 1, up, done);
+    }
+    return { theta: T, up, lately, fights: done };
   }
 
   // Trial fights for a new tool, on a page or in a worker.
@@ -328,5 +396,5 @@
       .map(x => x[1]);
   }
 
-  root.Coach = { partners, gap, gaps, match, work, measure, trial, learn, check, changes, bout, beat, noise };
+  root.Coach = { partners, gap, gaps, match, work, measure, trial, learn, check, grow, raise, changes, bout, beat, noise };
 })(typeof self !== 'undefined' ? self : globalThis);

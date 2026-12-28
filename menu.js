@@ -162,7 +162,7 @@
       return;
     }
     if (open) $('mnBack').click();
-    else if (G.s.mode !== 'zukan') show();
+    else if (G.s.mode !== 'zukan' && G.s.mode !== 'ranks') show();
     e.preventDefault();
   });
   document.addEventListener('visibilitychange', () => {
@@ -178,6 +178,7 @@
     ['払', '前を広く払う', '後ろか、扇の外へ'],
     ['輪', '輪が広がる', '通る瞬間によける'],
     ['印', '足元に3回落ちる', '止まらずに歩く'],
+    ['読', '第2戦から、きみが逃げる先へ金の印', '逆へ逃げて、裏をかく'],
   ];
   $('mnAttacks').replaceChildren(
     ...ATTACKS.map(([sign, what, how]) => {

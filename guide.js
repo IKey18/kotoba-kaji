@@ -1,4 +1,4 @@
-// Two guided tours. The lesson teaches a first-time player to move, dodge and strike. The demo plays the whole idea by itself in about a minute and a half.
+// Three guided tours. The lesson teaches a first-time player to move, dodge and strike. The demo plays the whole idea by itself in about a minute and a half. The show performs every move of one tool.
 {
   const $ = id => document.getElementById(id),
     S = Sim,
@@ -92,7 +92,7 @@
       run.hold = f => {
         const k = f.B.sk,
           q = STEPS[at],
-          on = !!q && q.freeze && !s.rolled && !!k && k.ph === 0 && k.t > S.SK[1].wind * 0.62 && !G.press.d,
+          on = !!q && q.freeze && !s.rolled && !!k && k.ph === 0 && k.t > f.K[1].wind * 0.62 && !G.press.d,
           now = performance.now();
         if (!on) froze = 0;
         else if (!froze) froze = now;
@@ -234,7 +234,7 @@
       say('負けたオボエが、学び始める', 'いまの戦いから「きみのまね」を作り、この端末の中で1万回戦う', 4, 5);
       await until(() => !$('after').hidden, 90000);
       if (!still()) return;
-      say('体力も力も、変えていない。変わったのは、頭の中だけ', '', 4, 5);
+      say(`戦い方を覚え、体は「${Lex.GROW[S.GROW[G.s.lately]][0]}」を伸ばした`, '5つを試して、いちばん効いたものを選ぶ', 4, 5);
       await wait(6500);
       if (!still()) return;
 
@@ -267,7 +267,122 @@
     Sound.wake();
     Demo.start();
   };
+
+  // ---------------------------------------------------------------- one tool, one move after another, against a boss that only stands there
+  const AID = new Set(['self', 'guard', 'morph', 'stop', 'realm', 'recall', 'stealth']), // these help the other move, so it follows
+    LURE = new Set(['trap', 'trail', 'decoy']);
+  const Show = {
+    // Plays only move i: walks to the right distance and uses it whenever it is ready.
+    pilot(i, alone) {
+      return f => {
+        const P = f.P,
+          B = f.B,
+          I = f.in,
+          A = f.tool.acts,
+          D = P.do,
+          a = A[i],
+          other = !alone && AID.has(a.form) && P.uses[i] > 0 && i < 2 ? A[1 - i] : null,
+          lead = AID.has(a.form) ? A[1 - i] || A[0] : a,
+          d = Math.hypot(B.x - P.x, B.y - P.y);
+        let u = Math.max(-1, Math.min(1, (d - Show.gap(lead)) * 0.9)),
+          s = a.form === 'trail' ? 1 : 0.22;
+        I.a = I.b = I.c = I.d = false;
+        if (D) {
+          if (D.k === 'ride') [u, s] = [1.2, 0.3];
+          else if (D.k === 'spin') u = 1;
+          else if (D.k === 'burrow') [u, s] = [1.5, 0];
+          else if (D.k === 'windmill') u = d > D.a.range * 0.6 ? 1 : -0.3;
+        }
+        const key = 'abc'[i],
+          near =
+            d < (AID.has(a.form) ? a.use : Math.min(a.use, Show.gap(a) + 0.4)) && (a.form !== 'whip' || d > a.range * 0.45 + B.r);
+        if (a.form === 'charge' && ((D && D.k === 'charge' && D.t < 1) || (P.act && P.act.i === i)))
+          I[key] = true; // held until it is full
+        else if (!D && near) I[key] = true;
+        if (other && !D && P.cd[i] > 0 && d < other.use) I['ab'[1 - i]] = true;
+        I.mx = P.fx * u - P.fy * s;
+        I.my = P.fy * u + P.fx * s;
+        I.m = S.dirOf(f, I.mx, I.my);
+      };
+    },
+    // Where to stand for a move: well within its reach.
+    gap: a => Math.max(1.5, Math.min(6.5, a.want, a.use - (a.form === 'dash' ? 1.2 : 0.6))),
+    // The boss stands still, except that a guard needs a blow to stop, and a trap needs someone to walk into it.
+    foe: a => f => ({
+      move: LURE.has(a.form) ? 1 : 0,
+      skill: a.form === 'guard' && Math.hypot(f.B.x - f.P.x, f.B.y - f.P.y) < 3 ? 1 : 0,
+      lead: 0,
+    }),
+    place(f, i) {
+      f.B.y = -1.5;
+      f.P.y = f.B.y + Show.gap(f.tool.acts[i]) + 0.3;
+      f.P.cd[0] = f.P.cd[1] = 0;
+      if (i === 2) f.P.sp = 1;
+    },
+    // Damage in ten seconds of nothing but this move, and of one special move.
+    measure(t) {
+      return t.built.acts.map((a, i) => {
+        if (!a || LURE.has(a.form)) return 0; // how often someone steps into a trap is up to them
+        const f = S.fight(t.built, 5),
+          pilot = Show.pilot(i, true),
+          foe = Show.foe(a);
+        let sum = 0;
+        Show.place(f, i);
+        for (const end = 10 / S.DT; f.n < end && !f.over;) {
+          S.step(f, pilot, foe);
+          sum += f.B.max - f.B.hp;
+          f.B.hp = f.B.max;
+          f.P.hp = f.P.max;
+          if (i < 2) f.P.sp = 0;
+        }
+        return sum;
+      });
+    },
+    start(t, back) {
+      const moves = [0, 1, 2].filter(i => t.built.acts[i]),
+        speech = i => (i === 2 ? t.spec.special : t.spec.actions[i]);
+      let at = -1,
+        since = 0,
+        rest = 0;
+      const stop = () => {
+        run.demo = run.pilot = run.think = run.each = null;
+        document.body.classList.remove('demo', 'viewing');
+        say('');
+        back();
+      };
+      const next = () => {
+        const i = moves[++at];
+        if (i === undefined) {
+          stop();
+          return;
+        }
+        const a = t.built.acts[i];
+        since = rest = 0;
+        run.demo = { stop, title: speech(i).verb };
+        run.pilot = Show.pilot(i);
+        run.think = Show.foe(a);
+        G.begin(true);
+        Show.place(G.s.f, i);
+        say(speech(i).verb, `${i === 2 ? '奥義' : `技${i + 1}`}${t.notes[i] ? `。${t.notes[i]}` : ''}`, at + 1, moves.length);
+      };
+      run.each = f => {
+        const i = moves[at],
+          { form } = t.built.acts[i];
+        f.B.hp = f.B.max;
+        f.P.hp = form === 'self' || form === 'recall' ? Math.min(f.P.hp, f.P.max * 0.6) + 0 : f.P.max;
+        if (i < 2) f.P.sp = 0;
+        since += S.DT;
+        if (f.P.uses[i]) rest += S.DT;
+        if (rest > (i === 2 ? 4.4 : 3.6) || since > 8) next();
+      };
+      document.body.classList.add('demo', 'viewing');
+      $('saySkip').textContent = '説明にもどる';
+      $('saySkip').onclick = stop;
+      G.use(t);
+      next();
+    },
+  };
   if (G.recall('lesson') !== '1' && !G.record) run.wantLesson = true;
-  window.Guide = { Lesson, Demo, say };
+  window.Guide = { Lesson, Demo, Show, say };
   run.lesson = Lesson;
 }

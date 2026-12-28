@@ -3,11 +3,12 @@
 {
   const S = Sim,
     SIGN = ['', '打', '突', '弾', '跳', '払', '輪', '印'],
-    CELLS = 15;
+    CELLS = 15,
+    RUN = ['前へ出る', '後ろへ下がる', '右へ逃げる', '左へ逃げる'];
   const blank = () => ({
     dist: [],
     turn: [0, 0],
-    dodge: { 前: 0, 後ろ: 0, 右: 0, 左: 0 },
+    runs: [0, 0, 0, 0], // which way they got away from an attack: in, out, to the right, to the left (facing the boss)
     react: [],
     hurt: {},
     use: [0, 0, 0],
@@ -33,18 +34,13 @@
   }
 
   function hear(e, f) {
-    const P = f.P;
     if (e.k === 'tell' && e.n <= S.ATK) told = { t: f.t, n: e.n };
     else if (e.k === 'ouch') log.hurt[e.n] = (log.hurt[e.n] || 0) + 1;
     else if (e.k === 'fire' && e.i < 3) log.use[e.i]++;
-    else if (e.k === 'roll') {
-      const ahead = P.rx * P.fx + P.ry * P.fy,
-        side = P.fx * P.ry - P.fy * P.rx;
-      log.dodge[Math.abs(ahead) > Math.abs(side) ? (ahead > 0 ? '前' : '後ろ') : side > 0 ? '右' : '左']++;
-      if (told && f.t - told.t < 1.4) {
-        log.react.push(f.t - told.t);
-        told = null;
-      }
+    else if (e.k === 'ran') log.runs[e.d]++;
+    else if (e.k === 'roll' && told && f.t - told.t < 1.4) {
+      log.react.push(f.t - told.t);
+      told = null;
     }
   }
 
@@ -63,7 +59,9 @@
       l.heat.forEach((v, i) => {
         all.heat[i] += v;
       });
-      for (const k in l.dodge) all.dodge[k] += l.dodge[k];
+      l.runs.forEach((v, i) => {
+        all.runs[i] += v;
+      });
       for (const k in l.hurt) all.hurt[k] = (all.hurt[k] || 0) + l.hurt[k];
     }
     return all;
@@ -71,7 +69,7 @@
   const share = (n, all) => `${Math.round((n / all) * 100)}%`,
     best = o => Object.entries(o).sort((a, b) => b[1] - a[1])[0];
 
-  // Up to four [what, how much] lines, only where there is enough to go on.
+  // Up to five [what, how much] lines, only where there is enough to go on.
   function read(l, verbs) {
     const out = [],
       n = l.dist.length || 1;
@@ -84,16 +82,16 @@
       ['遠くから戦う', far],
     ].sort((a, b) => b[1] - a[1])[0];
     out.push([where, `${share(time, n)}の時間`]);
-    const rolls = Object.values(l.dodge).reduce((a, b) => a + b, 0),
-      [to, times] = best(l.dodge);
-    if (rolls > 3 && times * 2 >= rolls)
-      out.push([to === '前' ? '前へ飛びこんでよける' : `${to}へよける`, `${rolls}回のうち${times}回`]);
+    const all = l.runs.reduce((a, b) => a + b, 0),
+      times = Math.max(...l.runs),
+      to = l.runs.indexOf(times);
+    if (all > 4) out.push([`赤い印が出ると${RUN[to]}`, `${all}回のうち${times}回`]);
     if (l.react.length > 1) {
       const r = [...l.react].sort((a, b) => a - b)[l.react.length >> 1];
       out.push(['赤い印を見てよけるまで', `${r.toFixed(2)}秒`]);
     }
     const walk = l.turn[0] + l.turn[1];
-    if (walk > 30 && Math.max(...l.turn) / walk > 0.6)
+    if (walk > 30 && (all < 5 || to < 2) && Math.max(...l.turn) / walk > 0.6)
       out.push([l.turn[0] > l.turn[1] ? '右へ回りこむ' : '左へ回りこむ', share(Math.max(...l.turn), walk)]);
     const worst = best(l.hurt);
     if (worst) out.push([`「${SIGN[worst[0]]}」をよくもらう`, `${worst[1]}回`]);
@@ -144,6 +142,7 @@
     hear,
     add,
     read,
+    RUN,
     paint,
     take: () => log,
     worst: l => {

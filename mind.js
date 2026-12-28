@@ -200,6 +200,17 @@
     );
   }
 
+  // The boss drops that plan and goes where it thinks the player will run.
+  function guess(way, sure) {
+    if (!state.on) return;
+    state.chosen = 7;
+    state.glow = 1;
+    state.why = [];
+    const move = document.createElement('b');
+    move.textContent = '先回り';
+    $('mindWhy').replaceChildren(move, `　きみは${way}と読んだ（自信${Math.round(sure * 100)}%）。`);
+  }
+
   // ---------------------------------------------------------------- the picture
   const GOLD = '#ffc85a',
     PAPER = '#fffdf7',
@@ -332,6 +343,7 @@
   }
   window.Mind = {
     watch,
+    guess,
     draw,
     start,
     set,
