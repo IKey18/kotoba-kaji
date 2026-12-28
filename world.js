@@ -258,7 +258,12 @@
   const STILL = 0.6; // seconds the last blow stands still
   class World {
     constructor(canvas) {
-      const r = (this.gl = new T.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' }));
+      const r = (this.gl = new T.WebGLRenderer({
+        canvas,
+        antialias: false,
+        powerPreference: 'high-performance',
+        preserveDrawingBuffer: /(^|\.)plicy\.net$/.test(location.hostname), // PLiCy takes its thumbnail from the canvas, which would be empty otherwise
+      }));
       r.shadowMap.enabled = true;
       r.shadowMap.type = T.PCFSoftShadowMap;
       r.toneMapping = T.NoToneMapping;

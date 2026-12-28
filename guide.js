@@ -129,6 +129,7 @@
       document.body.classList.remove('lesson');
       say('');
       G.remember('lesson', '1');
+      Tell.note('稽古おわり', { memo: finished ? '最後まで' : 'とばした' });
       if (G.s.mode === 'fight') G.begin(finished ? 'ready' : true);
     },
   };
@@ -176,6 +177,7 @@
         G.setMind(mind, false);
         say('');
         G.restart();
+        Tell.note('見るだけおわり', { memo: over ? '最後まで' : '途中でやめた' });
         if (over && !coarse) $('words').focus({ preventScroll: true });
       }
       const fight = async () => {
@@ -265,6 +267,7 @@
   };
   $('watch').onclick = () => {
     Sound.wake();
+    Tell.note('見るだけ');
     Demo.start();
   };
 

@@ -220,8 +220,14 @@
     W = 0,
     H = 0;
   function fit() {
-    const c = $('mindMap'),
-      k = Math.min(2, devicePixelRatio || 1);
+    let c = $('mindMap');
+    if (!c) {
+      c = document.createElement('canvas'); // made here, so that the page itself holds one canvas: some sites take their thumbnail from it
+      c.id = 'mindMap';
+      c.setAttribute('aria-hidden', 'true');
+      $('mindWhy').before(c);
+    }
+    const k = Math.min(2, devicePixelRatio || 1);
     W = c.clientWidth;
     H = c.clientHeight;
     if (!W) return;

@@ -1581,7 +1581,8 @@ body.lesson :is(#mind, #peek, #tip) {
   }
 }
 
-/* pause and settings */
+/* pause and settings, and the question about the play records */
+#asking,
 #menu {
   position: fixed;
   inset: 0;
@@ -1591,10 +1592,12 @@ body.lesson :is(#mind, #peek, #tip) {
   padding: calc(12px + var(--t)) 12px calc(12px + var(--b));
   background: rgba(11, 9, 24, 0.6);
 }
+#asking .sheet,
 #menu .sheet {
   width: min(520px, 100%);
   max-height: 100%;
 }
+#asking h2,
 #menu h2 {
   font-size: 32px;
   margin-bottom: 10px;
@@ -1665,6 +1668,81 @@ input[type='range'] {
 }
 #mnHow {
   margin-bottom: 14px;
+}
+#asking {
+  z-index: 6;
+}
+#asking h2 {
+  font-size: clamp(25px, 7vw, 32px);
+  outline: none;
+}
+#asking dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 14px;
+  margin: 0 0 12px;
+}
+#asking :is(dt, dd) {
+  margin: 0;
+  padding: 7px 0;
+  border-top: 2px solid var(--ink);
+  font-size: 15px;
+  line-height: 1.55;
+}
+#asking dt {
+  font: 800 18px/1.4 var(--type);
+}
+#asking .side2 {
+  margin-top: 14px;
+}
+@media (max-height: 480px) {
+  #asking .sheet {
+    width: min(680px, 100%);
+    padding: 10px 16px;
+  }
+  #asking h2 {
+    font-size: 24px;
+    margin-bottom: 2px;
+  }
+  #asking :is(p, dl) {
+    margin-bottom: 6px;
+  }
+  #asking :is(dt, dd) {
+    padding: 4px 0;
+  }
+  #asking .side2 {
+    margin-top: 6px;
+  }
+}
+#mlForm {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+#mlForm > * {
+  margin: 0 !important;
+}
+#mlText {
+  height: 122px;
+  font:
+    700 17px/30px 'Zen Kaku Gothic New',
+    sans-serif;
+  background: repeating-linear-gradient(var(--paper) 0 28px, var(--line) 28px 30px) local;
+}
+.tick {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.tick input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--deep);
 }
 #mnHow h3 {
   margin: 16px 0 4px;
@@ -2012,7 +2090,13 @@ input[type='range'] {
   color: #8f1c10;
 }
 #end .text + .text {
-  margin-left: 18px;
+  margin-left: clamp(0px, 30vw - 108px, 22px);
+}
+@media (max-width: 380px) {
+  #end .text {
+    font-size: 15px;
+    padding-right: 13px;
+  }
 }
 #help {
   margin-top: 10px;
@@ -2397,7 +2481,7 @@ body.fin #fin {
  <div class="keys"><button class="key best" id="kC"><i></i><b></b><small class="pc">E / L</small></button><button class="key roll" id="kD"><i></i><b>よける</b><small class="pc">スペース</small></button><button class="key" id="kB"><i></i><b></b><small class="pc">K<span>右クリック</span></small></button><button class="key" id="kA"><i></i><b></b><small class="pc">J<span>左クリック</span></small></button></div>
  <button id="auto" type="button" aria-pressed="true"></button>
  <button id="peek" type="button" aria-pressed="false">頭の中</button>
- <aside id="mind" hidden aria-label="オボエの頭の中"><h3>オボエの頭の中</h3><canvas id="mindMap" aria-hidden="true"></canvas><p id="mindWhy"></p><p id="mindKey" hidden>白い印は、きみと練習する前の脳</p></aside>
+ <aside id="mind" hidden aria-label="オボエの頭の中"><h3>オボエの頭の中</h3><p id="mindWhy"></p><p id="mindKey" hidden>白い印は、きみと練習する前の脳</p></aside>
  <div id="stick" hidden><i></i></div>
  <div id="cue"></div>
  <div id="fin"></div>
@@ -2410,18 +2494,18 @@ body.fin #fin {
   <div id="raised" hidden><div class="bar"><i id="raBar"></i></div><p id="raHow"></p><button class="go" id="raGo" hidden></button><button class="text" id="raStop">やめる</button></div>
   <div class="pair">
    <div><div id="rateOf">きみに勝てる見込み</div><div class="rate"><span id="r0"></span><small>から</small><em id="r1"></em></div><svg id="curve" role="img" aria-label="練習中の勝率の変化"></svg><p class="how">きみのまねと240回戦って数えた、おおよその数字。まねの強さは、いまの戦いの結果に合わせてある。<span id="howBody" hidden>黒い線は、体が伸びた分。</span></p><div class="hunch" id="hunch" hidden><svg id="hunchMap" viewBox="-40 -40 80 80" aria-hidden="true"></svg><p><b id="hunchWhat"></b><span id="hunchHow"></span></p></div></div>
-   <div id="habits"><h3>オボエが気づいた、きみのくせ</h3><canvas id="heat" width="180" height="180" role="img" aria-label="きみがよくいた場所"></canvas><ul id="ways"></ul></div>
+   <div id="habits"><h3>オボエが気づいた、きみのくせ</h3><ul id="ways"></ul></div>
    <div id="after" hidden><div class="grown" id="grown"><p><b id="grownWhat"></b><em id="grownMuch"></em></p><p id="grownHow"></p><ul id="grownBars" aria-hidden="true"></ul><small id="grownNote"></small></div><ul class="found" id="found"></ul><p class="weak" id="weak"></p><button class="go" id="next">次の道具を打つ</button></div>
   </div>
  </div>
 </section>
 
 <section id="lost" class="side" hidden>
- <div class="sheet"><h2>負けた…</h2><p id="lostP"></p><p class="rank" id="lostRank" hidden></p><button class="go" id="again">同じ道具でもう一度</button><button class="go soft" id="help"></button><button class="go soft" id="goOn" hidden></button><button class="text" id="other">別の道具を打つ</button></div>
+ <div class="sheet"><h2>負けた…</h2><p id="lostP"></p><p class="rank" id="lostRank" hidden></p><button class="go" id="again">同じ道具でもう一度</button><button class="go soft" id="help"></button><button class="go soft" id="goOn" hidden></button><button class="text" id="other">別の道具を打つ</button><button class="text" id="lostTell" hidden>感想を送る</button></div>
 </section>
 
 <section id="end" class="side" hidden>
- <div class="sheet"><h2 id="endT">3回戦、勝ち抜き！</h2><p id="endP"></p><p class="rank" id="endRank" hidden></p><ul class="acts" id="endL"></ul><button class="go" id="deeper">第4戦へ進む</button><button class="text" id="copy">結果をコピー</button> <button class="text" id="fresh">最初から打つ</button></div>
+ <div class="sheet"><h2 id="endT">3回戦、勝ち抜き！</h2><p id="endP"></p><p class="rank" id="endRank" hidden></p><ul class="acts" id="endL"></ul><button class="go" id="deeper">第4戦へ進む</button><button class="text" id="copy">結果をコピー</button><button class="text" id="fresh">最初から打つ</button><button class="text" id="endTell" hidden>感想を送る</button></div>
 </section>
 
 <div id="say" hidden role="status"><div id="sayDots"></div><p><b id="sayText"></b><small id="saySmall"></small></p><button type="button" id="saySkip"></button></div>
@@ -2433,10 +2517,31 @@ body.fin #fin {
    <label class="row"><span>音楽</span><input type="range" id="volM" min="0" max="10"></label>
    <label class="row"><span>効果音</span><input type="range" id="volS" min="0" max="10"></label>
    <div class="switches" id="mnSwitches"></div>
-   <div class="links"><button type="button" class="text" id="mnGuide">遊び方</button><button type="button" class="text" id="mnLesson">稽古をもう一度</button><button type="button" class="text" id="mnQuit"></button></div>
+   <div class="links"><button type="button" class="text" id="mnGuide">遊び方</button><button type="button" class="text" id="mnLesson">稽古をもう一度</button><button type="button" class="text" id="mnTell" hidden>感想・不具合を送る</button><button type="button" class="text" id="mnQuit"></button></div>
   </div>
   <div id="mnHow" hidden><ul id="mnKeys"></ul><h3>オボエの7つの技と、先読み</h3><ul id="mnAttacks"></ul></div>
+  <div id="mnMail" hidden>
+   <div id="mlForm">
+    <div class="pick" id="mlKind" role="group" aria-label="種類"></div>
+    <div class="pick" id="mlFeel" role="group" aria-label="遊んでみてどうだったか"></div>
+    <textarea id="mlText" maxlength="300" aria-label="本文"></textarea>
+    <label class="tick"><input type="checkbox" id="mlWords"><span id="mlWordsOf"></span></label>
+    <p class="who" id="mlWhat"></p>
+    <p class="err" id="mlErr" role="alert" hidden></p>
+    <button type="button" class="go" id="mlSend">送る</button>
+   </div>
+   <p id="mlDone" role="status" hidden>送った。ありがとう！直すときに読む。</p>
+  </div>
   <button class="go" id="mnBack"></button>
+ </div>
+</section>
+
+<section id="asking" hidden role="dialog" aria-modal="true" aria-labelledby="akT">
+ <div class="sheet"><h2 id="akT" tabindex="-1">遊んだ記録を送ってもいい？</h2>
+  <p>ゲームをもっと面白く直すために使う。</p>
+  <dl><dt>送る</dt><dd>どこまで進んだか、勝ち負けと時間、道具の技、ことばの文字数、端末の種類、画面の大きさとなめらかさ、遊んだページ、エラーの内容。同じ人の続きだと分かるように、くじで決めた番号も付ける。</dd><dt>送らない</dt><dd>名前、打ったことばそのもの。</dd></dl>
+  <p class="who">届く先は、作者のGoogleスプレッドシート。「送らない」でも、同じように全部遊べる。あとから「設定」で変えられる。</p>
+  <div class="side2"><button type="button" class="go" id="akNo">送らない</button><button type="button" class="go" id="akYes">送る</button></div>
  </div>
 </section>
 
@@ -2460,6 +2565,7 @@ body.fin #fin {
 <script src="sound.js"></script>
 <script src="rank.js"></script>
 <script src="board.js"></script>
+<script src="tell.js"></script>
 <script src="game.js"></script>
 <script src="menu.js"></script>
 <script src="guide.js"></script>

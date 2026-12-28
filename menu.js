@@ -43,12 +43,14 @@
         store.set('lefty', v ? '1' : '0');
       },
     ],
+    // turned on, it first says again what is sent
+    ['tell', '記録を送る', () => Tell.on, v => (v ? Tell.ask(() => show()) : Tell.turn(false))],
   ];
   G.world.still = store.get('shake') === '0';
   document.body.classList.toggle('lefty', store.get('lefty') === '1');
   $('mnSwitches').replaceChildren(
     ...switches
-      .filter(s => coarse || s[0] !== 'lefty')
+      .filter(s => (coarse || s[0] !== 'lefty') && (Tell.can || s[0] !== 'tell'))
       .map(([, name, get, set]) => {
         const b = document.createElement('button'),
           state = document.createElement('b');
@@ -106,7 +108,8 @@
   }
 
   // ---------------------------------------------------------------- opening and closing
-  function show(page = 'main') {
+  let straight = false; // the form was opened from a page of the game, not from the settings
+  function show(page = 'main', inside = false) {
     const fighting = G.s.mode === 'fight';
     if (run.demo) return;
     open = true;
@@ -115,8 +118,12 @@
     $('menu').hidden = false;
     $('mnMain').hidden = page !== 'main';
     $('mnHow').hidden = page !== 'how';
-    $('mnTitle').textContent = page === 'how' ? '遊び方' : fighting ? 'ひと休み' : '設定';
-    $('mnBack').textContent = page === 'how' ? 'もどる' : fighting ? 'つづける' : 'とじる';
+    $('mnMail').hidden = page !== 'mail';
+    straight = page === 'mail' && !inside;
+    $('mnTitle').textContent = page === 'how' ? '遊び方' : page === 'mail' ? '感想・不具合' : fighting ? 'ひと休み' : '設定';
+    $('mnBack').textContent = page !== 'main' ? 'もどる' : fighting ? 'つづける' : 'とじる';
+    $('mnBack').classList.toggle('soft', page === 'mail');
+    if (page === 'mail') mail();
     $('mnQuit').hidden = G.s.mode === 'start' && G.s.round === 0;
     $('mnQuit').textContent = 'やめて最初から';
     sure = false;
@@ -138,9 +145,11 @@
     $('gear').blur();
   };
   $('mnBack').onclick = () => {
-    if (!$('mnHow').hidden) show();
+    if ($('mnMain').hidden && !straight) show();
     else close();
   };
+  $('mnTell').hidden = !Tell.mail;
+  $('mnTell').onclick = () => show('mail', true);
   $('mnGuide').onclick = () => show('how');
   $('mnLesson').onclick = () => {
     run.wantLesson = true;
@@ -156,7 +165,9 @@
     G.restart();
   };
   addEventListener('keydown', e => {
-    if (e.key !== 'Escape' && !(e.key.toLowerCase() === 'p' && G.s.mode === 'fight')) return;
+    if (Tell.asking || e.isComposing) return;
+    const typing = e.target instanceof Element && e.target.closest('textarea');
+    if (e.key !== 'Escape' && !(e.key.toLowerCase() === 'p' && G.s.mode === 'fight' && !typing)) return;
     if (run.demo) {
       run.demo.stop();
       return;
@@ -168,6 +179,91 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && G.s.mode === 'fight' && !open) show();
   });
+
+  // ---------------------------------------------------------------- a message to the maker
+  const KINDS = { 感想: '例：2戦目から急に強くなって、くやしい', 不具合: '例：奥義を押しても、何も起きないことがある' },
+    FEELS = ['おもしろい', 'ふつう', 'つまらない'];
+  let kind = '感想',
+    feel = '',
+    sent = 0;
+  const picks = (id, names, on, pick) =>
+    $(id).replaceChildren(
+      ...names.map(name => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = name;
+        b.setAttribute('aria-pressed', name === on);
+        b.onclick = () => {
+          pick(name);
+          Sound.play('click', 0.6);
+          mail();
+        };
+        return b;
+      }),
+    );
+  function mail() {
+    const { round, moves } = G.facts(),
+      words = moves && G.s.tool.words;
+    $('mlForm').hidden = false;
+    $('mlDone').hidden = $('mlErr').hidden = true;
+    picks('mlKind', Object.keys(KINDS), kind, k => {
+      kind = k;
+    });
+    $('mlFeel').hidden = kind !== '感想';
+    picks('mlFeel', FEELS, feel, k => {
+      feel = feel === k ? '' : k;
+    });
+    $('mlText').placeholder = KINDS[kind];
+    $('mlWords').parentNode.hidden = !words;
+    $('mlWordsOf').textContent = `打ったことば「${words}」も送る`;
+    $('mlWhat').textContent =
+      `いっしょに、端末の種類、画面の大きさ、遊んでいるページ、第何戦か${moves ? '、道具の技' : ''}${Tell.on ? '、記録の番号' : ''}を送る。返事はできないので、名前や連絡先は書かないで。`;
+    $('mlSend').disabled = false;
+    $('mlSend').textContent = '送る';
+    $('mlSend').onclick = async () => {
+      const text = $('mlText').value.trim(),
+        stop = why => {
+          $('mlErr').textContent = why;
+          $('mlErr').hidden = false;
+        };
+      if (!text && !(kind === '感想' && feel)) {
+        stop(kind === '感想' ? 'どれかを選ぶか、ひとこと書いてね。' : '何が起きたかを、ひとこと書いてね。');
+        return;
+      }
+      if (sent >= 10) {
+        stop('たくさんありがとう。続きは、また今度送ってね。');
+        return;
+      }
+      $('mlErr').hidden = true;
+      $('mlSend').disabled = true;
+      $('mlSend').textContent = '送っています…';
+      try {
+        await Tell.post('感想', [
+          [
+            Tell.place,
+            kind,
+            kind === '感想' ? feel : '',
+            text,
+            words && $('mlWords').checked ? words : '',
+            round,
+            moves,
+            Tell.screen(),
+            Tell.version,
+            window.Log ? Log.who : '',
+          ],
+        ]);
+        sent++;
+        $('mlText').value = feel = '';
+        $('mlWords').checked = false;
+        $('mlForm').hidden = true;
+        $('mlDone').hidden = false;
+      } catch {
+        $('mlSend').disabled = false;
+        $('mlSend').textContent = '送る';
+        stop('届かなかった。少し待って、もう一度押してね。');
+      }
+    };
+  }
 
   // ---------------------------------------------------------------- how to play
   const ATTACKS = [

@@ -82,6 +82,22 @@
       tally.turns++;
     }
   }
+  // What the play records may say about the fight. Never the words.
+  const facts = () => {
+    const s = tool && tool.spec;
+    return {
+      round: round + 1,
+      help,
+      moves: s ? [...s.actions, s.special].map(a => Lex.FORMS[a.form][0]).join('・') : '',
+      law: s && s.law ? Lex.LAWS[s.law][0] : '',
+      quirk: s && s.quirk ? Lex.QUIRKS[s.quirk][0] : '',
+    };
+  };
+  const jot = (kind, more) => {
+    if (Tell.on && !run.demo) Tell.note(kind, Object.assign(facts(), more));
+  };
+  let frames = 0,
+    spent = 0; // pictures drawn in this fight, and the seconds they took
   function restart() {
     round = 0;
     endless = false;
@@ -618,6 +634,10 @@
         for (const k of ['wins', 'best', 'lost', 'made', 'far']) t[k] = book[old][k];
         book.splice(old, 1);
       }
+      const shape = by === 'here' ? t.picked.filter(q => /^字の姿/.test(q[1])).length : 0;
+      jot('打った', {
+        memo: `${made ? '見本' : mix ? '混ぜた' : 'ことば'}、${[...words].length}文字、読めた${t.picked.length - shape}、読めない${shape}`,
+      });
       book.unshift(t);
       if (book.length > 40) {
         const top = book.reduce((a, b) => (peak(b) > peak(a) ? b : a)); // the oldest makes room, but never the one with the record
@@ -1297,6 +1317,9 @@
     for (const p of pops) p.t = 9;
     reach(round + 1);
     if (!run.demo && !lesson) countTry();
+    frames = spent = 0;
+    if (lesson) jot('稽古');
+    else jot('戦い始め', { turn: tries.filter(q => q.round === round).length + 1 });
     if (!run.demo && round) {
       if (round + 1 >= peak(tool)) {
         tool.far = boss();
@@ -1582,6 +1605,13 @@
           }
         } else if (tool.lost !== undefined) tool.lost++;
         keep();
+        jot(f.over > 0 ? '勝ち' : '負け', {
+          turn: tries.filter(q => q.round === round).length,
+          secs: f.t,
+          me: Math.max(0, f.P.hp / f.P.max),
+          foe: Math.max(0, f.B.hp / f.B.max),
+          fps: Math.round(frames / spent),
+        });
       }
       mode = f.over > 0 ? 'won' : 'down';
       theEnd();
@@ -2200,6 +2230,10 @@
     if (round > 2) $('lostP').textContent += ` 記録は第${record}戦。`;
     $('again').focus({ preventScroll: true });
   }
+  for (const id of ['lostTell', 'endTell']) {
+    $(id).hidden = !Tell.mail;
+    $(id).onclick = () => Menu.show('mail');
+  }
   $('again').onclick = () => begin(true);
   $('other').onclick = () => ask();
   const more = () => (help < 1.5 ? 1.5 : help < 2 ? 2 : 2.4);
@@ -2310,6 +2344,14 @@
     const all = Habits.add(logs),
       verbs = [...t.spec.actions.map(a => a.verb), null, null].slice(0, 2).concat(t.spec.special.verb),
       ways = Habits.read(all, verbs).slice(0, 4);
+    if (!$('heat')) {
+      const c = mk('canvas');
+      c.id = 'heat';
+      c.width = c.height = 180;
+      c.setAttribute('role', 'img');
+      c.setAttribute('aria-label', 'きみがよくいた場所');
+      $('ways').before(c);
+    }
     Habits.paint($('heat'), all);
     $('ways').replaceChildren(
       ...ways.map(([what, much]) => {
@@ -2405,6 +2447,7 @@
     done.push({ name: t.name, verb: t.spec.actions[0].verb, words: t.words || t.name, t: f.t, won: f.over > 0, tool: t });
     if (round >= 2 && !endless) {
       finish();
+      jot('結果', { memo: `${done.filter(d => d.won).length}勝` });
       return;
     }
     show('train');
@@ -2556,6 +2599,10 @@
     Sound.play('stamp', 1);
     rows = [];
     saveRun();
+    jot('練習を見た', {
+      round: last + 1,
+      memo: `勝てる見込み${pct(rate(before))}から${pct(rate(end))}${ways5.length ? `、${Lex.GROW[S.GROW[lately]][0]}が伸びた` : ''}`,
+    });
     $('next').focus({ preventScroll: true });
   }
   $('next').onclick = () => {
@@ -2754,6 +2801,10 @@
     let dt = run.paused ? 0 : Math.min(0.1, gap);
     last = now;
     clock += dt;
+    if (mode === 'fight' && !run.paused && gap < 1) {
+      frames++;
+      spent += gap;
+    }
     if (mode === 'fight' && opening) {
       if (world.intro <= 0) {
         opening = false;
@@ -2857,6 +2908,7 @@
     get record() {
       return record;
     },
+    facts,
     get tally() {
       return tally;
     },
